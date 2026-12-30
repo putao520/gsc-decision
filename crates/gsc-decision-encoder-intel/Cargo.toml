@@ -1,0 +1,19 @@
+[package]
+name = "gsc-decision-encoder-intel"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["intel"]
+intel = []
+
+[dependencies]
+gsc-decision-core = { path = "../gsc-decision-core" }
+oxicuda-levelzero = "0.5.5"
+oxicuda-backend = "0.5.5"
+libloading = "0.9"
+parking_lot = "0.12"
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>gsc-decision — 06-ACCEPTANCE — 验收</title></head>
+<body>
+<main data-spec-content="">
+<h1>gsc-decision — 06-ACCEPTANCE — 验收</h1>
+
+<section id="prd-nfr-compat-01" data-prd-nfr="PRD-NFR-COMPAT-01" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-NFR-COMPAT-01 契约兼容</h3><p>目标: 参考实现 golden 对拍通过率 100%；所有错误码/环境变量/pack 格式/schema_version=1 语义对齐；库调用结果与参考实现逐字段一致。</p><div data-rationale="兼容是复用生态与迁移的前提。">理由: 兼容是复用生态与迁移的前提。</div></section>
+
+<section id="prd-nfr-perf-02" data-prd-nfr="PRD-NFR-PERF-02" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-NFR-PERF-02 性能</h3><p>目标: 见 PRD-METRIC-PERF；基准回归门 p50/p95 劣化 ≤10% 阻断。</p><div data-rationale="Rust 实现的核心诉求是高性能。">理由: Rust 实现的核心诉求是高性能。</div></section>
+
+<section id="prd-nfr-failclosed-03" data-prd-nfr="PRD-NFR-FAILCLOSED-03" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-NFR-FAILCLOSED-03 失败关闭</h3><p>目标: 配置/pack/证书/风险模型/媒体/日志路径错误在启动或请求时返回类型化错误，禁止静默回退；依赖缺失不返回 200 空结果。</p><div data-rationale="参考实现把静默降级列为缺陷来源；用户规则禁止 fallback 吞错。">理由: 参考实现把静默降级列为缺陷来源；用户规则禁止 fallback 吞错。</div></section>
+
+<section id="prd-nfr-privacy-04" data-prd-nfr="PRD-NFR-PRIVACY-04" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-NFR-PRIVACY-04 隐私边界</h3><p>目标: state/媒体/反馈体零泄露到日志、错误与诊断输出；审计日志 state 仅显式 opt-in 且加密时 AAD 绑定 decision_id。</p><div data-rationale="本地隐私是产品核心承诺。">理由: 本地隐私是产品核心承诺。</div></section>
+
+<section id="prd-nfr-singleproc-05" data-prd-nfr="PRD-NFR-SINGLEPROC-05" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-NFR-SINGLEPROC-05 单进程</h3><p>目标: 库内嵌于调用方单一进程（无独立服务进程/无网络监听）；无 helper 进程（ffmpeg/ffprobe 外部工具除外）；同进程多实例隔离。</p><div data-rationale="部署拓扑收敛，运维面简单。">理由: 部署拓扑收敛，运维面简单。</div></section>
+
+<section id="prd-sla-01" data-prd-sla="PRD-SLA-01" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SLA-01 波末验收门</h3><p>承诺: 每个完整 PLAN 收口必须通过：cargo fmt --check、cargo clippy -D warnings、cargo test --jobs 1 全绿、对拍套件全绿、基准回归门通过、派生链审计零缺口；否则不得宣告完成或提交。</p></section>
+
+<section id="prd-sla-02" data-prd-sla="PRD-SLA-02" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SLA-02 数值容差承诺</h3><p>承诺: 概率/置信度/score 容差 1e-5（f32 推理）与 1e-4（GPU bf16/fp16 与未训练头 seed 复现）；统计量（ECE/Brier/AURC/Clopper–Pearson）容差 1e-6；IRLS 权重容差 1e-5。超出即视为兼容缺陷。</p></section>
+
+</main>
+</body>
+</html>

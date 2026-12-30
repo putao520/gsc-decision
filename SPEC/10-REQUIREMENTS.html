@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="10-REQUIREMENTS">
+  <meta name="spec-category" content="requirements">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 需求契约索引">
+  <title>gsc-decision — 需求契约索引</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"10-REQUIREMENTS", "dependencies":["02-SYSTEM"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 需求契约索引</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 需求契约索引</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <p>本文件为 59 条 SPEC REQ 的索引与派生矩阵；REQ 契约正文（含逐条 AC，<code>data-criterion-id</code> / <code>data-derived-from</code>）以 <a href="./02-SYSTEM.html">02-SYSTEM.html</a> 为主载体。每条 REQ 的 <code>data-groundedin</code> 指向存活 PRD-REQ（<code>PRD/01-VISION.html</code>）。</p>
+    <table data-req-index-table="all">
+      <tr><th>REQ</th><th>标题</th><th>域</th><th>类别</th><th>groundedIn</th><th>AC 数</th></tr>
+<tr data-req-index="REQ-SCHEMA-TYPES-1" data-groundedin="PRD-REQ-TYPES-02"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-schema-types-1">REQ-SCHEMA-TYPES-1</a></td><td>决策类型、分布校验与置信度</td><td>schema-types</td><td>data</td><td>PRD-REQ-TYPES-02</td><td>3</td></tr>
+<tr data-req-index="REQ-SCHEMA-VERSION-2" data-groundedin="PRD-REQ-TYPES-02"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-schema-version-2">REQ-SCHEMA-VERSION-2</a></td><td>版本兼容与迁移</td><td>schema-version</td><td>data</td><td>PRD-REQ-TYPES-02</td><td>2</td></tr>
+<tr data-req-index="REQ-LIB-ERR-1" data-groundedin="PRD-REQ-SDK-20"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-lib-err-1">REQ-LIB-ERR-1</a></td><td>库错误模型与错误码</td><td>lib-err</td><td>api</td><td>PRD-REQ-SDK-20</td><td>3</td></tr>
+<tr data-req-index="REQ-ENC-HASH-1" data-groundedin="PRD-REQ-ENCODER-03"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-enc-hash-1">REQ-ENC-HASH-1</a></td><td>HashStateEncoder</td><td>enc-hash</td><td>api</td><td>PRD-REQ-ENCODER-03</td><td>2</td></tr>
+<tr data-req-index="REQ-ENC-TEXT-2" data-groundedin="PRD-REQ-ENCODER-03"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-enc-text-2">REQ-ENC-TEXT-2</a></td><td>Transformer 文本编码器（自研图执行与算子）</td><td>enc-text</td><td>api</td><td>PRD-REQ-ENCODER-03</td><td>4</td></tr>
+<tr data-req-index="REQ-ENC-CACHE-3" data-groundedin="PRD-REQ-ENCODER-03"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-enc-cache-3">REQ-ENC-CACHE-3</a></td><td>特征缓存与去重</td><td>enc-cache</td><td>api</td><td>PRD-REQ-ENCODER-03</td><td>2</td></tr>
+<tr data-req-index="REQ-HEAD-LINEAR-1" data-groundedin="PRD-REQ-HEADS-04"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-head-linear-1">REQ-HEAD-LINEAR-1</a></td><td>线性头与温度缩放</td><td>head-linear</td><td>api</td><td>PRD-REQ-HEADS-04</td><td>3</td></tr>
+<tr data-req-index="REQ-HEAD-OPTION-2" data-groundedin="PRD-REQ-HEADS-04"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-head-option-2">REQ-HEAD-OPTION-2</a></td><td>OptionScoringChoiceHead 与 option embeddings</td><td>head-option</td><td>api</td><td>PRD-REQ-HEADS-04</td><td>3</td></tr>
+<tr data-req-index="REQ-HEAD-CKPT-3" data-groundedin="PRD-REQ-HEADS-04"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-head-ckpt-3">REQ-HEAD-CKPT-3</a></td><td>Checkpoint 结构与头缓存</td><td>head-ckpt</td><td>data</td><td>PRD-REQ-HEADS-04</td><td>3</td></tr>
+<tr data-req-index="REQ-PACK-LAYOUT-1" data-groundedin="PRD-REQ-PACK-05"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-pack-layout-1">REQ-PACK-LAYOUT-1</a></td><td>pack 目录布局与 metadata</td><td>pack-layout</td><td>data</td><td>PRD-REQ-PACK-05</td><td>2</td></tr>
+<tr data-req-index="REQ-PACK-RESOLVE-2" data-groundedin="PRD-REQ-PACK-05"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-pack-resolve-2">REQ-PACK-RESOLVE-2</a></td><td>按签名/模板选择 pack 与 warmup</td><td>pack-resolve</td><td>system</td><td>PRD-REQ-PACK-05</td><td>3</td></tr>
+<tr data-req-index="REQ-PACK-SIGN-3" data-groundedin="PRD-REQ-PACK-05"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-pack-sign-3">REQ-PACK-SIGN-3</a></td><td>Manifest 校验、Ed25519 签名与 HF 拉取</td><td>pack-sign</td><td>security</td><td>PRD-REQ-PACK-05</td><td>3</td></tr>
+<tr data-req-index="REQ-PACK-INDEX-4" data-groundedin="PRD-REQ-PACK-05"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-pack-index-4">REQ-PACK-INDEX-4</a></td><td>共享 heads 索引</td><td>pack-index</td><td>system</td><td>PRD-REQ-PACK-05</td><td>2</td></tr>
+<tr data-req-index="REQ-CASCADE-BACKENDS-1" data-groundedin="PRD-REQ-CASCADE-06"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-cascade-backends-1">REQ-CASCADE-BACKENDS-1</a></td><td>后端种类与能力</td><td>cascade-backends</td><td>system</td><td>PRD-REQ-CASCADE-06</td><td>2</td></tr>
+<tr data-req-index="REQ-CASCADE-POLICY-2" data-groundedin="PRD-REQ-CASCADE-06"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-cascade-policy-2">REQ-CASCADE-POLICY-2</a></td><td>策略选择与升级规则</td><td>cascade-policy</td><td>api</td><td>PRD-REQ-CASCADE-06</td><td>4</td></tr>
+<tr data-req-index="REQ-CASCADE-HTTP-3" data-groundedin="PRD-REQ-CASCADE-06"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-cascade-http-3">REQ-CASCADE-HTTP-3</a></td><td>外部 SystemOne 后端</td><td>cascade-http</td><td>api</td><td>PRD-REQ-CASCADE-06</td><td>3</td></tr>
+<tr data-req-index="REQ-CASCADE-USAGE-4" data-groundedin="PRD-REQ-CASCADE-06"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-cascade-usage-4">REQ-CASCADE-USAGE-4</a></td><td>usage 装饰、价格表与路由分类</td><td>cascade-usage</td><td>api</td><td>PRD-REQ-CASCADE-06</td><td>5</td></tr>
+<tr data-req-index="REQ-RISK-FEATURES-1" data-groundedin="PRD-REQ-RISK-07"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-risk-features-1">REQ-RISK-FEATURES-1</a></td><td>决策特征</td><td>risk-features</td><td>algorithms</td><td>PRD-REQ-RISK-07</td><td>2</td></tr>
+<tr data-req-index="REQ-RISK-MODEL-2" data-groundedin="PRD-REQ-RISK-07"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-risk-model-2">REQ-RISK-MODEL-2</a></td><td>ErrorRiskModel 与 IRLS 拟合</td><td>risk-model</td><td>algorithms</td><td>PRD-REQ-RISK-07</td><td>3</td></tr>
+<tr data-req-index="REQ-RISK-GATE-3" data-groundedin="PRD-REQ-RISK-07"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-risk-gate-3">REQ-RISK-GATE-3</a></td><td>hard gate</td><td>risk-gate</td><td>algorithms</td><td>PRD-REQ-RISK-07</td><td>2</td></tr>
+<tr data-req-index="REQ-RISK-FEWSHOT-4" data-groundedin="PRD-REQ-RISK-07"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-risk-fewshot-4">REQ-RISK-FEWSHOT-4</a></td><td>few-shot 重训与反馈累积</td><td>risk-fewshot</td><td>system</td><td>PRD-REQ-RISK-07</td><td>4</td></tr>
+<tr data-req-index="REQ-CONF-CERT-1" data-groundedin="PRD-REQ-CONFORMAL-08"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-conf-cert-1">REQ-CONF-CERT-1</a></td><td>证书选择与校验</td><td>conf-cert</td><td>algorithms</td><td>PRD-REQ-CONFORMAL-08</td><td>4</td></tr>
+<tr data-req-index="REQ-CONF-CASCADE-2" data-groundedin="PRD-REQ-CONFORMAL-08"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-conf-cascade-2">REQ-CONF-CASCADE-2</a></td><td>conformal 级联行为</td><td>conf-cascade</td><td>system</td><td>PRD-REQ-CONFORMAL-08</td><td>3</td></tr>
+<tr data-req-index="REQ-BENEFIT-POLICY-1" data-groundedin="PRD-REQ-BENEFIT-09"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-benefit-policy-1">REQ-BENEFIT-POLICY-1</a></td><td>收益策略与 q 加载</td><td>benefit-policy</td><td>algorithms</td><td>PRD-REQ-BENEFIT-09</td><td>4</td></tr>
+<tr data-req-index="REQ-BENEFIT-FEEDBACK-2" data-groundedin="PRD-REQ-BENEFIT-09"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-benefit-feedback-2">REQ-BENEFIT-FEEDBACK-2</a></td><td>q 更新、ledger 与反馈匹配</td><td>benefit-feedback</td><td>system</td><td>PRD-REQ-BENEFIT-09</td><td>4</td></tr>
+<tr data-req-index="REQ-BENEFIT-EXPLORE-3" data-groundedin="PRD-REQ-BENEFIT-09"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-benefit-explore-3">REQ-BENEFIT-EXPLORE-3</a></td><td>探索升级与 IPS</td><td>benefit-explore</td><td>system</td><td>PRD-REQ-BENEFIT-09</td><td>2</td></tr>
+<tr data-req-index="REQ-STORE-FEEDBACK-1" data-groundedin="PRD-REQ-STORE-10"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-store-feedback-1">REQ-STORE-FEEDBACK-1</a></td><td>反馈日志（JSONL）</td><td>store-feedback</td><td>data</td><td>PRD-REQ-STORE-10</td><td>4</td></tr>
+<tr data-req-index="REQ-STORE-SQLITE-2" data-groundedin="PRD-REQ-STORE-10"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-store-sqlite-2">REQ-STORE-SQLITE-2</a></td><td>SQLite 反馈后端</td><td>store-sqlite</td><td>data</td><td>PRD-REQ-STORE-10</td><td>3</td></tr>
+<tr data-req-index="REQ-STORE-AUDIT-3" data-groundedin="PRD-REQ-STORE-10"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-store-audit-3">REQ-STORE-AUDIT-3</a></td><td>决策审计日志</td><td>store-audit</td><td>security</td><td>PRD-REQ-STORE-10</td><td>4</td></tr>
+<tr data-req-index="REQ-STORE-STATS-4" data-groundedin="PRD-REQ-STORE-10"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-store-stats-4">REQ-STORE-STATS-4</a></td><td>Stats 聚合与漂移</td><td>store-stats</td><td>data</td><td>PRD-REQ-STORE-10</td><td>4</td></tr>
+<tr data-req-index="REQ-MEDIA-VALIDATION-1" data-groundedin="PRD-REQ-MEDIA-11"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-media-validation-1">REQ-MEDIA-VALIDATION-1</a></td><td>媒体校验与安全</td><td>media-validation</td><td>security</td><td>PRD-REQ-MEDIA-11</td><td>3</td></tr>
+<tr data-req-index="REQ-MEDIA-VIDEO-2" data-groundedin="PRD-REQ-MEDIA-11"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-media-video-2">REQ-MEDIA-VIDEO-2</a></td><td>视频探测与抽帧</td><td>media-video</td><td>system</td><td>PRD-REQ-MEDIA-11</td><td>3</td></tr>
+<tr data-req-index="REQ-MEDIA-FUSION-3" data-groundedin="PRD-REQ-MEDIA-11"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-media-fusion-3">REQ-MEDIA-FUSION-3</a></td><td>视觉编码与特征融合</td><td>media-fusion</td><td>algorithms</td><td>PRD-REQ-MEDIA-11</td><td>3</td></tr>
+<tr data-req-index="REQ-PERF-BATCH-1" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-perf-batch-1">REQ-PERF-BATCH-1</a></td><td>编码批处理与请求合并</td><td>perf-batch</td><td>performance</td><td>PRD-REQ-PERF-15</td><td>3</td></tr>
+<tr data-req-index="REQ-PERF-CONCURRENCY-2" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-perf-concurrency-2">REQ-PERF-CONCURRENCY-2</a></td><td>无锁热路径与并发隔离</td><td>perf-concurrency</td><td>performance</td><td>PRD-REQ-PERF-15</td><td>2</td></tr>
+<tr data-req-index="REQ-PERF-HEADS-3" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-perf-heads-3">REQ-PERF-HEADS-3</a></td><td>头计算融合</td><td>perf-heads</td><td>performance</td><td>PRD-REQ-PERF-15</td><td>2</td></tr>
+<tr data-req-index="REQ-PERF-BENCH-5" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-perf-bench-5">REQ-PERF-BENCH-5</a></td><td>性能基准与回归门</td><td>perf-bench</td><td>performance</td><td>PRD-REQ-PERF-15</td><td>2</td></tr>
+<tr data-req-index="REQ-POLICY-FIELDS-1" data-groundedin="PRD-REQ-POLICY-16"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-policy-fields-1">REQ-POLICY-FIELDS-1</a></td><td>Policy 字段与上限</td><td>policy-fields</td><td>api</td><td>PRD-REQ-POLICY-16</td><td>2</td></tr>
+<tr data-req-index="REQ-POLICY-ABSTAIN-2" data-groundedin="PRD-REQ-POLICY-16"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-policy-abstain-2">REQ-POLICY-ABSTAIN-2</a></td><td>abstain 判定与标记</td><td>policy-abstain</td><td>api</td><td>PRD-REQ-POLICY-16</td><td>2</td></tr>
+<tr data-req-index="REQ-ROUTER-MODES-1" data-groundedin="PRD-REQ-ROUTER-17"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-router-modes-1">REQ-ROUTER-MODES-1</a></td><td>问题路由模式</td><td>router-modes</td><td>system</td><td>PRD-REQ-ROUTER-17</td><td>3</td></tr>
+<tr data-req-index="REQ-EXPLAIN-PAYLOAD-1" data-groundedin="PRD-REQ-EXPLAIN-18"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-explain-payload-1">REQ-EXPLAIN-PAYLOAD-1</a></td><td>解释载荷</td><td>explain-payload</td><td>api</td><td>PRD-REQ-EXPLAIN-18</td><td>3</td></tr>
+<tr data-req-index="REQ-SEC-LIMITS-1" data-groundedin="PRD-REQ-SECURITY-19"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-sec-limits-1">REQ-SEC-LIMITS-1</a></td><td>请求限额</td><td>sec-limits</td><td>security</td><td>PRD-REQ-SECURITY-19</td><td>2</td></tr>
+<tr data-req-index="REQ-SEC-PRIVACY-2" data-groundedin="PRD-REQ-SECURITY-19"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-sec-privacy-2">REQ-SEC-PRIVACY-2</a></td><td>隐私不变量</td><td>sec-privacy</td><td>security</td><td>PRD-REQ-SECURITY-19</td><td>2</td></tr>
+<tr data-req-index="REQ-SEC-FILES-4" data-groundedin="PRD-REQ-SECURITY-19"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-sec-files-4">REQ-SEC-FILES-4</a></td><td>文件与路径安全</td><td>sec-files</td><td>security</td><td>PRD-REQ-SECURITY-19</td><td>2</td></tr>
+<tr data-req-index="REQ-TRAIN-HEADS-1" data-groundedin="PRD-REQ-TRAIN-21"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-train-heads-1">REQ-TRAIN-HEADS-1</a></td><td>头训练</td><td>train-heads</td><td>algorithms</td><td>PRD-REQ-TRAIN-21</td><td>2</td></tr>
+<tr data-req-index="REQ-TRAIN-CALIB-2" data-groundedin="PRD-REQ-TRAIN-21"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-train-calib-2">REQ-TRAIN-CALIB-2</a></td><td>温度校准</td><td>train-calib</td><td>algorithms</td><td>PRD-REQ-TRAIN-21</td><td>2</td></tr>
+<tr data-req-index="REQ-TRAIN-RISKCONF-3" data-groundedin="PRD-REQ-TRAIN-21"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-train-riskconf-3">REQ-TRAIN-RISKCONF-3</a></td><td>风险模型与 conformal 证书拟合</td><td>train-riskconf</td><td>algorithms</td><td>PRD-REQ-TRAIN-21</td><td>2</td></tr>
+<tr data-req-index="REQ-TRAIN-METRICS-4" data-groundedin="PRD-REQ-TRAIN-21"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-train-metrics-4">REQ-TRAIN-METRICS-4</a></td><td>指标与 selective 曲线</td><td>train-metrics</td><td>algorithms</td><td>PRD-REQ-TRAIN-21</td><td>2</td></tr>
+<tr data-req-index="REQ-COMPAT-GOLDEN-1" data-groundedin="PRD-REQ-COMPAT-23"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-compat-golden-1">REQ-COMPAT-GOLDEN-1</a></td><td>参考实现 golden 对拍</td><td>compat-golden</td><td>test</td><td>PRD-REQ-COMPAT-23</td><td>2</td></tr>
+<tr data-req-index="REQ-COMPAT-ERRORS-2" data-groundedin="PRD-REQ-COMPAT-23"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-compat-errors-2">REQ-COMPAT-ERRORS-2</a></td><td>错误码对拍</td><td>compat-errors</td><td>test</td><td>PRD-REQ-COMPAT-23</td><td>2</td></tr>
+<tr data-req-index="REQ-COMPAT-PACK-3" data-groundedin="PRD-REQ-COMPAT-23"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-compat-pack-3">REQ-COMPAT-PACK-3</a></td><td>参考 pack 兼容</td><td>compat-pack</td><td>test</td><td>PRD-REQ-COMPAT-23</td><td>2</td></tr>
+<tr data-req-index="REQ-GPU-DEVICE-1" data-groundedin="PRD-REQ-GPU-24"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-gpu-device-1">REQ-GPU-DEVICE-1</a></td><td>设备探测与性能优先选择</td><td>gpu-device</td><td>system</td><td>PRD-REQ-GPU-24</td><td>3</td></tr>
+<tr data-req-index="REQ-GPU-PRECISION-2" data-groundedin="PRD-REQ-GPU-24"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-gpu-precision-2">REQ-GPU-PRECISION-2</a></td><td>精度与结果一致性</td><td>gpu-precision</td><td>system</td><td>PRD-REQ-GPU-24</td><td>2</td></tr>
+<tr data-req-index="REQ-ENC-BACKENDS-4" data-groundedin="PRD-REQ-GPU-24"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-enc-backends-4">REQ-ENC-BACKENDS-4</a></td><td>跨平台自研融合算子内核后端动态抽象（cudarc+cuTile / hiprc / oxicuda-levelzero / MLX / CPU SIMD / Hash）</td><td>enc-backends</td><td>system</td><td>PRD-REQ-GPU-24</td><td>8</td></tr>
+<tr data-req-index="REQ-KERNEL-STACK-5" data-groundedin="PRD-REQ-KERNEL-25"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-kernel-stack-5">REQ-KERNEL-STACK-5</a></td><td>自研高性能算子与图执行</td><td>kernel-stack</td><td>system</td><td>PRD-REQ-KERNEL-25</td><td>8</td></tr>
+<tr data-req-index="REQ-LIB-EMBED-1" data-groundedin="PRD-REQ-SDK-20"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-lib-embed-1">REQ-LIB-EMBED-1</a></td><td>可内嵌库形态（gsc-decision-core）</td><td>lib-embed</td><td>api</td><td>PRD-REQ-SDK-20</td><td>4</td></tr>
+<tr data-req-index="REQ-RUNTIME-LIFE-1" data-groundedin="PRD-REQ-SDK-20"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-runtime-life-1">REQ-RUNTIME-LIFE-1</a></td><td>库实例生命周期</td><td>runtime-life</td><td>api</td><td>PRD-REQ-SDK-20</td><td>3</td></tr>
+<tr data-req-index="REQ-RUNTIME-CONC-2" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-runtime-conc-2">REQ-RUNTIME-CONC-2</a></td><td>并发模型与执行体拓扑</td><td>runtime-conc</td><td>system</td><td>PRD-REQ-PERF-15</td><td>4</td></tr>
+<tr data-req-index="REQ-RUNTIME-TIME-3" data-groundedin="PRD-REQ-PERF-15"><td><a data-xref-type="req" href="./02-SYSTEM.html#req-runtime-time-3">REQ-RUNTIME-TIME-3</a></td><td>时序模型、截止时间预算与超时表</td><td>runtime-time</td><td>system</td><td>PRD-REQ-PERF-15</td><td>4</td></tr>
+    </table>
+    <section id="derivation-matrix" data-artifact-type="derivation-matrix">
+      <h2>PRD → SPEC 派生矩阵</h2>
+      <table>
+        <tr><th>PRD-REQ</th><th>SPEC REQ</th></tr>
+        <tr><td>PRD-REQ-BENEFIT-09</td><td>REQ-BENEFIT-POLICY-1, REQ-BENEFIT-FEEDBACK-2, REQ-BENEFIT-EXPLORE-3</td></tr>
+        <tr><td>PRD-REQ-CASCADE-06</td><td>REQ-CASCADE-BACKENDS-1, REQ-CASCADE-POLICY-2, REQ-CASCADE-HTTP-3, REQ-CASCADE-USAGE-4</td></tr>
+        <tr><td>PRD-REQ-COMPAT-23</td><td>REQ-COMPAT-GOLDEN-1, REQ-COMPAT-ERRORS-2, REQ-COMPAT-PACK-3</td></tr>
+        <tr><td>PRD-REQ-CONFORMAL-08</td><td>REQ-CONF-CERT-1, REQ-CONF-CASCADE-2</td></tr>
+        <tr><td>PRD-REQ-ENCODER-03</td><td>REQ-ENC-HASH-1, REQ-ENC-TEXT-2, REQ-ENC-CACHE-3</td></tr>
+        <tr><td>PRD-REQ-EXPLAIN-18</td><td>REQ-EXPLAIN-PAYLOAD-1</td></tr>
+        <tr><td>PRD-REQ-GPU-24</td><td>REQ-GPU-DEVICE-1, REQ-GPU-PRECISION-2, REQ-ENC-BACKENDS-4</td></tr>
+        <tr><td>PRD-REQ-HEADS-04</td><td>REQ-HEAD-LINEAR-1, REQ-HEAD-OPTION-2, REQ-HEAD-CKPT-3</td></tr>
+        <tr><td>PRD-REQ-KERNEL-25</td><td>REQ-KERNEL-STACK-5</td></tr>
+        <tr><td>PRD-REQ-MEDIA-11</td><td>REQ-MEDIA-VALIDATION-1, REQ-MEDIA-VIDEO-2, REQ-MEDIA-FUSION-3</td></tr>
+        <tr><td>PRD-REQ-PACK-05</td><td>REQ-PACK-LAYOUT-1, REQ-PACK-RESOLVE-2, REQ-PACK-SIGN-3, REQ-PACK-INDEX-4</td></tr>
+        <tr><td>PRD-REQ-PERF-15</td><td>REQ-PERF-BATCH-1, REQ-PERF-CONCURRENCY-2, REQ-PERF-HEADS-3, REQ-PERF-BENCH-5, REQ-RUNTIME-CONC-2, REQ-RUNTIME-TIME-3</td></tr>
+        <tr><td>PRD-REQ-POLICY-16</td><td>REQ-POLICY-FIELDS-1, REQ-POLICY-ABSTAIN-2</td></tr>
+        <tr><td>PRD-REQ-RISK-07</td><td>REQ-RISK-FEATURES-1, REQ-RISK-MODEL-2, REQ-RISK-GATE-3, REQ-RISK-FEWSHOT-4</td></tr>
+        <tr><td>PRD-REQ-ROUTER-17</td><td>REQ-ROUTER-MODES-1</td></tr>
+        <tr><td>PRD-REQ-SDK-20</td><td>REQ-LIB-ERR-1, REQ-LIB-EMBED-1, REQ-RUNTIME-LIFE-1</td></tr>
+        <tr><td>PRD-REQ-SECURITY-19</td><td>REQ-SEC-LIMITS-1, REQ-SEC-PRIVACY-2, REQ-SEC-FILES-4</td></tr>
+        <tr><td>PRD-REQ-STORE-10</td><td>REQ-STORE-FEEDBACK-1, REQ-STORE-SQLITE-2, REQ-STORE-AUDIT-3, REQ-STORE-STATS-4</td></tr>
+        <tr><td>PRD-REQ-TRAIN-21</td><td>REQ-TRAIN-HEADS-1, REQ-TRAIN-CALIB-2, REQ-TRAIN-RISKCONF-3, REQ-TRAIN-METRICS-4</td></tr>
+        <tr><td>PRD-REQ-TYPES-02</td><td>REQ-SCHEMA-TYPES-1, REQ-SCHEMA-VERSION-2</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：10-REQUIREMENTS.html（索引）+ 02-SYSTEM.html（REQ 契约正文）</address>
+  </footer>
+</body>
+</html>

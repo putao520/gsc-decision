@@ -1,0 +1,44 @@
+schema: spec-driven
+
+context: |
+  SSOT 规则（putao, 2026-12-30）：PRD/ 与 SPEC/ 是本项目目标与契约的绝对单一真源
+  （PRD/*.html 为 PRD-REQ/PRD-DEC/PRD-US/PRD-SC/PRD-METRIC/PRD-CONCEPT/PRD-SLA；
+  SPEC/02-SYSTEM.html 为模块/接口/决策与 REQ 契约正文，SPEC/10-REQUIREMENTS.html 为
+  REQ 索引，SPEC/04-DATA-MODEL.html 为实体/域模型，SPEC/11-TESTING.html 为 TEST，
+  SPEC/12-ALGORITHMS.html 为算法，SPEC/14-RUNTIME.html 为生命周期/并发/时序）。
+  OpenSpec 在本仓只作变更工作流载体（proposal / design / tasks / delta specs）；
+  每个 delta spec 必须经 @trace 锚定存活的 SPEC REQ，归档不得产生与 SPEC 矛盾的第二个契约源。
+
+  项目形态（最高优先，用户 2026-12-30 纠正）：这是可内嵌的决策引擎库，不存在 HTTP 服务、
+  MCP 服务器、CLI 或独立二进制。库 API 为 DecisionEngine/AsyncDecisionEngine + 训练/校准库函数。
+
+  客户端矩阵：macOS/Linux/Windows × NVIDIA/AMD/Intel/无 GPU，厂商原生低层 GPU + CPU SIMD 基线保证每格可用；不引入 wgpu。设备选择性能优先：启动探测全部候选设备并微基准评分选最优（DECISION_DEVICE=auto，DECISION_DEVICE_RANK=performance|static）。
+  项目不变量（所有产物必须遵守）：
+  - 可内嵌 Rust 库为唯一形态（gsc-decision-core + 可选编码器后端 crate，同步/异步 API、显式 Config、
+    同进程多实例、最小默认 feature 集）；纯库交付。
+  - 计算后端动态抽象：StateEncoder/VisionEncoder trait + EncoderBackendRegistry，
+    自研算子内核经 KernelBackend trait 抽象，后端 hash/cpu(自研 SIMD)/cuda(cudarc 0.19+cuTile 0.5.x)/hip(hiprc 0.3)/intel(oxicuda-levelzero 0.5)/mlx(mlx-rs 0.34)
+    运行期可选（DECISION_ENCODER_BACKEND），失败 fail-closed 不回退；不使用 Candle/ONNX Runtime。
+  - 行为兼容参考实现 decision-cascade v1.16.4（~/code/tools/decision-cascade，commit
+    a5642ae）：决策结果/错误码/pack/env/schema_version=1 逐项对齐，以 golden 对拍为裁决。
+  - 无 Python 运行时依赖、无 Candle/ONNX Runtime/torch 框架层；无关键字/正则业务判定；无静默 fallback；无占位实现。
+  - Rust 构建/测试统一 --jobs 1；开发期禁跑 cargo build/test/clippy（除 cargo check -p 小 crate 同波 ≤2 次）；
+    全量完成后再单路验证（build → test → fmt → 门 → 提交）。
+
+# Per-artifact rules
+rules:
+  proposal:
+    - State what is out of scope and name the living REQ anchors (REQ-*).
+  tasks:
+    - Every task names its SPEC REQ anchor and file domain.
+    - Tasks stay inside the crate/feature ownership map (file-domain exclusivity).
+
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - Land implementation in dependency order: core schema/question → encoder trait/backends → heads/pack → service/backends → store/media → kernels → train.
+      - Do not run shared cargo builds inside parallel implementer lanes.
+  archive:
+    guidance:
+      - Summarize parity status (golden pass count) and derivation-chain audit before archiving.

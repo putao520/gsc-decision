@@ -1,0 +1,60 @@
+[package]
+name = "gsc-decision-core"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["hash", "cpu-simd", "store"]
+hash = []
+cpu-simd = []
+store = []
+sqlite = ["dep:rusqlite"]
+vision = ["dep:image"]
+# 出站 SystemOne HTTP 客户端（REQ-CASCADE-HTTP-3）；默认关闭以保证默认依赖树无 hyper/tokio。
+http-client = ["dep:reqwest"]
+# HF Hub 模型目录下载（ureq 同步客户端）；默认关闭，本地路径与 HF 缓存始终可用。
+hf-download = ["dep:ureq"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+blake2.workspace = true
+base64.workspace = true
+hex.workspace = true
+subtle.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true
+parking_lot.workspace = true
+lru.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+statrs.workspace = true
+ed25519-dalek.workspace = true
+aes-gcm.workspace = true
+rusqlite = { workspace = true, optional = true }
+fs2.workspace = true
+libc.workspace = true
+half.workspace = true
+flate2.workspace = true
+byteorder.workspace = true
+pytorch-reader.workspace = true
+safetensors.workspace = true
+reqwest = { workspace = true, optional = true }
+tokenizers.workspace = true
+ureq = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion.workspace = true
+tempfile = "3"
+
+[[bench]]
+name = "kernels"
+harness = false
+
+[[bench]]
+name = "engine"
+harness = false

@@ -1,0 +1,13 @@
+# Rust build artifacts (root target is an environment symlink to the mbx cache)
+/target
+tests-consumer/*/target/
+**/*.rs.bk
+
+# Python caches from scripts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local working state
+.issue-autopilot/
+.DS_Store

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="07-OPERATIONS">
+  <meta name="spec-category" content="operations">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <link href="05-DEPLOYMENT.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 运行时观测与排障">
+  <title>gsc-decision — 运维设计</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"07-OPERATIONS", "dependencies":["02-SYSTEM","05-DEPLOYMENT"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 运维设计</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 运维设计</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <section id="artifact-stats" data-artifact-type="stats">
+      <h2>库内运行时统计（stats 快照）</h2>
+      <table>
+        <tr><th>字段</th><th>语义</th></tr>
+        <tr><td>decisions / abstained / abstain_rate</td><td>决策总数、弃权数、弃权率（分母 0 → 0.0）</td></tr>
+        <tr><td>escalated / escalation_rate</td><td>升级问题总数与升级率</td></tr>
+        <tr><td>routes</td><td>route→计数（local/fallback/mixed/transferred/option_scoring）</td></tr>
+        <tr><td>feedback{events,questions,coverage}</td><td>反馈事件数、按问题计数、coverage=min(1,events/decisions)</td></tr>
+        <tr><td>cache{size,limit} / packs{loaded,trained}</td><td>缓存条目与 pack 加载状态</td></tr>
+        <tr><td>calibration{questions,retraining_threshold,drift,unpacked}</td><td>校准/漂移报告（REQ-STORE-STATS-4）</td></tr>
+      </table>
+      <p>见 REQ-STORE-STATS-4；通过 DecisionEngine 的统计访问方法获取（无 Prometheus 指标端点）。</p>
+    </section>
+    <section id="artifact-logging" data-artifact-type="logging">
+      <h2>库内日志与隐私</h2>
+      <ul>
+        <li>库日志经调用方日志设施输出（库不绑定特定日志框架）；decision.* 日志含 name/type/distribution/confidence，不含 state（REQ-SEC-PRIVACY-2）。</li>
+        <li>隐私：state/images/videos/feedback 体/外部凭据不进入任何日志级别与错误消息；路径日志截断 200 字符。</li>
+        <li>错误为类型化 <code>GscDecisionError</code>（code/message/extra/detail），可映射到调用方错误处理。</li>
+      </ul>
+    </section>
+    <section id="artifact-readiness" data-artifact-type="readiness">
+      <h2>就绪、诊断与关闭</h2>
+      <table>
+        <tr><th>API</th><th>行为</th></tr>
+        <tr><td><code>DecisionEngine::readiness()</code></td><td>返回 ready/reasons/backend/version 与引擎就绪细节（heads_loaded、packs、fallback degraded）；warmup 完成前 ready=false；refuse 策略要求至少一个可读 pack</td></tr>
+        <tr><td><code>DecisionEngine::info()</code></td><td>version/backend/modalities/accepts_feedback/engine/config/pricing/media</td></tr>
+        <tr><td><code>DecisionEngine::shutdown()</code></td><td>停止接收新调用，等待在途调用排空（默认 30s），flush/close 存储，释放 worker/GPU 上下文（REQ-RUNTIME-LIFE-1）</td></tr>
+        <tr><td><code>Drop</code></td><td>触发 shutdown 兜底，不 panic</td></tr>
+      </table>
+    </section>
+    <section id="artifact-runbook" data-artifact-type="runbook">
+      <h2>排障要点</h2>
+      <ul>
+        <li>配置错误（枚举/范围/互斥/路径/密钥/模型/证书）构造即失败并给出可操作提示（PRD-DEC-D04）。</li>
+        <li>性能回归门：<code>benches/baseline.json</code> 记录 p50/p95，劣化 &gt;10% 失败（REQ-PERF-BENCH-5）。</li>
+        <li>漂移告警：<code>DECISION_DRIFT_ECE</code>（默认 0.15）、<code>DECISION_DRIFT_MIN_EXAMPLES</code>（默认 20）；stats 快照 calibration 输出 drift/unpacked。</li>
+      </ul>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：07-OPERATIONS.html</address>
+  </footer>
+</body>
+</html>

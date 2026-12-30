@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>gsc-decision — 04-METRIC — 指标</title></head>
+<body>
+<main data-spec-content="">
+<h1>gsc-decision — 04-METRIC — 指标</h1>
+
+<section id="prd-metric-compat" data-metric="PRD-METRIC-COMPAT" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-METRIC-COMPAT 兼容性：对拍通过率</h3><div data-metric-target="参考实现 golden 对拍用例通过率 100%（JSON 结构精确相等，浮点容差 1e-5；未训练头 seed 复现容差 1e-4）；错误码场景通过率 100%；参考 pack 加载与签名校验结果一致">目标: 参考实现 golden 对拍用例通过率 100%（JSON 结构精确相等，浮点容差 1e-5；未训练头 seed 复现容差 1e-4）；错误码场景通过率 100%；参考 pack 加载与签名校验结果一致</div><div data-rationale="兼容性是本项目的首要验收；golden 由参考实现生成，客观可复现。">理由: 兼容性是本项目的首要验收；golden 由参考实现生成，客观可复现。</div></section>
+
+<section id="prd-metric-perf" data-metric="PRD-METRIC-PERF" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-METRIC-PERF 性能：吞吐与延迟</h3><div data-metric-target="CPU（hash 编码器，3 问题/请求，8 并发闭环）：吞吐 ≥ 参考实现 Python 的 5×；单请求 p50 ≤ 0.5 ms，p95 ≤ 2 ms；readiness()/info() p50 ≤ 0.1 ms；CPU（gpt2 自研内核，max_length=64，batch 8）：p50 ≤ 参考实现 CPU 的 0.5×（即 ≥2× 加速）且 p95 不高于参考实现；GPU（cudarc+cuTile 自研内核，gpt2，bfloat16，max_length=256）：p50 ≤ 10 ms，p95 ≤ 25 ms；所有基准回归门：p50/p95 劣化 ≤ 10% 即失败；启动时间（DecisionEngine::new 完成 warmup 到 ready）≤ 3 s（不含模型下载）">目标: CPU（hash 编码器，3 问题/请求，8 并发闭环）：吞吐 ≥ 参考实现 Python 的 5×；单请求 p50 ≤ 0.5 ms，p95 ≤ 2 ms；readiness()/info() p50 ≤ 0.1 ms；CPU（gpt2 自研内核，max_length=64，batch 8）：p50 ≤ 参考实现 CPU 的 0.5×（即 ≥2× 加速）且 p95 不高于参考实现；GPU（cudarc+cuTile 自研内核，gpt2，bfloat16，max_length=256）：p50 ≤ 10 ms，p95 ≤ 25 ms；所有基准回归门：p50/p95 劣化 ≤ 10% 即失败；启动时间（DecisionEngine::new 完成 warmup 到 ready）≤ 3 s（不含模型下载）</div><div data-rationale="Rust 重写的核心价值是无 GIL、低开销、批合并；数值目标与参考实现实测基线挂钩，由基准实测定标。">理由: Rust 重写的核心价值是无 GIL、低开销、批合并；数值目标与参考实现实测基线挂钩，由基准实测定标。</div></section>
+
+<section id="prd-metric-calibration" data-metric="PRD-METRIC-CALIBRATION" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-METRIC-CALIBRATION 校准与统计数值一致</h3><div data-metric-target="ECE/Brier/AURC/eAURC/coverage@risk、Clopper–Pearson 上界、IRLS 拟合权重与参考实现数值一致（绝对误差 ≤1e-6；权重 ≤1e-5）；conformal 证书 fixed-sequence 选择结果逐字段一致（threshold/coverage/upper_bound/groups）">目标: ECE/Brier/AURC/eAURC/coverage@risk、Clopper–Pearson 上界、IRLS 拟合权重与参考实现数值一致（绝对误差 ≤1e-6；权重 ≤1e-5）；conformal 证书 fixed-sequence 选择结果逐字段一致（threshold/coverage/upper_bound/groups）</div><div data-rationale="统计量直接决定升级决策与证书有效性；数值漂移会导致级联行为不一致。">理由: 统计量直接决定升级决策与证书有效性；数值漂移会导致级联行为不一致。</div></section>
+
+<section id="prd-metric-reliability" data-metric="PRD-METRIC-RELIABILITY" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-METRIC-RELIABILITY 可靠性与安全</h3><div data-metric-target="测试失败率 0（非 flaky，多轮复跑稳定）；隐私违规 0（state/媒体/反馈体不出现在日志/指标/错误）；配置错误启动失败率 100%（fail-closed）；shutdown 排空在途调用丢失 0；长时间并发压测（≥10 分钟）无内存增长（RSS 漂移 ≤5%）">目标: 测试失败率 0（非 flaky，多轮复跑稳定）；隐私违规 0（state/媒体/反馈体不出现在日志/指标/错误）；配置错误启动失败率 100%（fail-closed）；shutdown 排空在途调用丢失 0；长时间并发压测（≥10 分钟）无内存增长（RSS 漂移 ≤5%）</div><div data-rationale="决策服务常驻且承载安全边界；可靠性指标是发布硬门。">理由: 决策服务常驻且承载安全边界；可靠性指标是发布硬门。</div></section>
+
+<section id="prd-metric-coverage" data-metric="PRD-METRIC-COVERAGE" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-METRIC-COVERAGE 测试覆盖与派生链</h3><div data-metric-target="核心 crate 行覆盖率 ≥85%；每个 PRD-REQ 至少 1 条 SPEC REQ 派生且至少 1 条 TEST 证明；派生链审计漏派生=0/孤儿=0/断链=0；参考实现测试语义迁移覆盖 ≥95%">目标: 核心 crate 行覆盖率 ≥85%；每个 PRD-REQ 至少 1 条 SPEC REQ 派生且至少 1 条 TEST 证明；派生链审计漏派生=0/孤儿=0/断链=0；参考实现测试语义迁移覆盖 ≥95%</div><div data-rationale="参考实现覆盖率门 ≥90%；Rust 侧重核心路径与契约面。">理由: 参考实现覆盖率门 ≥90%；Rust 侧重核心路径与契约面。</div></section>
+
+</main>
+</body>
+</html>

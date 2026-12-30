@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="03-PROCESS">
+  <meta name="spec-category" content="4+1-process">
+  <link href="01-BUSINESS.html" rel="spec:depends">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 过程视图：核心流程">
+  <title>gsc-decision — 过程视图：核心流程</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"03-PROCESS", "dependencies":["01-BUSINESS","02-SYSTEM"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 过程视图：核心流程</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 过程视图：核心流程</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <p>本文件承载 4 个状态机（SM）、11 条数据流（DF）、时序约束（TIMING）与模型权重绑定契约（PIPE-ENCODE，REQ-GPU-PRECISION-2-AC02 的落点）。模块与接口定义见 <a href="./02-SYSTEM.html">02-SYSTEM.html</a>，实体字段见 <a href="./04-DATA-MODEL.html">04-DATA-MODEL.html</a>；库实例生命周期/并发拓扑/时序模型完整设计见 <a href="./14-RUNTIME.html">14-RUNTIME.html</a>。</p>
+
+    <section id="tmg-core-baseline" data-timing="TIMING-CORE-BASELINE" data-timing-constraint="启动：DecisionEngine::new 到 ready ≤3s（不含模型/包下载）；hash 路径单次 decide p50 ≤0.5ms、p95 ≤2ms；readiness()/info() p50 ≤0.1ms">
+      <h3>TIMING-CORE-BASELINE 核心时序约束</h3>
+      <p>启动到 ready（warmup 完成）≤3s（不含模型下载）；hash 编码器 3 问题单次 decide p50 ≤0.5ms、p95 ≤2ms；<code>readiness()</code> 与 <code>info()</code> p50 ≤0.1ms；gpt2 自研内核 CPU（max_length=64，batch 8）p50 ≤参考实现 CPU 的 0.5×；GPU（CUDA EP，gpt2，bf16，max_length=256）p50 ≤10ms、p95 ≤25ms。见 PRD-METRIC-PERF 与 REQ-PERF-BENCH-5。</p>
+    </section>
+    <section id="tmg-encode-coalesce" data-timing="TIMING-ENCODE-COALESCE" data-timing-constraint="跨请求编码合并窗口默认 1ms；凑满 max_batch 立即触发；等待不得计入错误归属">
+      <h3>TIMING-ENCODE-COALESCE 编码批合并窗口</h3>
+      <p>编码 worker 在窗口（默认 1ms，可配）内收集多个请求的缺失 prompt，或凑满 batch 上限立即执行；每个请求仅等待自己的行，拆回后错误归属到原请求；<code>DECISION_ENCODE_COALESCE=0</code> 关闭合并。</p>
+    </section>
+    <section id="tmg-device-probe" data-timing="TIMING-DEVICE-PROBE" data-timing-constraint="启动设备探测总预算默认 2s；超时按已测候选评分排序；探测失败的候选记录原因并跳过；显式设备跳过探测">
+      <h3>TIMING-DEVICE-PROBE 设备探测预算</h3>
+      <p>见 REQ-GPU-DEVICE-1 与 14-RUNTIME：候选枚举与微基准受总预算约束，超时按已测候选评分排序；探测失败的候选记录原因并跳过；显式 DECISION_DEVICE 跳过探测。</p>
+    </section>
+    <section id="tmg-remote-budget" data-timing="TIMING-REMOTE-BUDGET" data-timing-constraint="外部 SystemOne 调用 timeout 默认 60s 覆盖全部重试尝试；连接超时 10s；退避 0.2s 不超剩余预算；ready 探测超时 1s">
+      <h3>TIMING-REMOTE-BUDGET 外部后端超时预算</h3>
+      <p>见 REQ-CASCADE-HTTP-3：<code>DECISION_BACKEND_TIMEOUT</code>（默认 60s）是整次 decide 的总预算，<code>DECISION_BACKEND_RETRIES</code>（默认 1）的重试共享该预算；仅网络错误/超时/429/500/502/503/504 重试。</p>
+    </section>
+
+
+    <section id="sm-decide-01" data-state-machine="SM-DECIDE-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-DECIDE-01 本地决策服务执行</h3>
+      <p>DecisionService::decide / decide_many 的内部状态推进（REQ-ENC-CACHE-3、REQ-HEAD-CKPT-3、REQ-PACK-RESOLVE-2、REQ-POLICY-ABSTAIN-2）。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-DECIDE-01",
+        "initialState": "ResolveSpecs",
+        "states": ["ResolveSpecs", "RouteQuestions", "BuildPrompts", "FeatureCacheLookup", "Encode", "MediaEncode", "Fuse", "HeadResolve", "HeadForward", "Results", "PolicyDecide", "UsageDecorate", "Done", "Refused"],
+        "transitions": [
+          {"from": "ResolveSpecs", "event": "问题规格合法", "to": "RouteQuestions"},
+          {"from": "RouteQuestions", "event": "router 关闭或无 catalog 或完成 transfers 映射", "to": "BuildPrompts"},
+          {"from": "BuildPrompts", "event": "prompt 构造完成", "to": "FeatureCacheLookup"},
+          {"from": "FeatureCacheLookup", "event": "无 media 且命中全部 prompt（或 decide_many）", "to": "HeadResolve"},
+          {"from": "FeatureCacheLookup", "event": "存在缺失 prompt", "to": "Encode"},
+          {"from": "Encode", "event": "编码完成并回填缓存", "to": "MediaEncode"},
+          {"from": "Encode", "event": "编码失败/模型未加载", "to": "Refused"},
+          {"from": "MediaEncode", "event": "无媒体", "to": "HeadResolve"},
+          {"from": "MediaEncode", "event": "有媒体且视觉编码成功", "to": "Fuse"},
+          {"from": "MediaEncode", "event": "媒体非法/模态不支持", "to": "Refused"},
+          {"from": "Fuse", "event": "features + weight*project(media)", "to": "HeadResolve"},
+          {"from": "HeadResolve", "event": "头缓存命中或加载/初始化成功", "to": "HeadForward"},
+          {"from": "HeadResolve", "event": "untrained=refuse/fallback 且无匹配训练 pack", "to": "Refused"},
+          {"from": "HeadForward", "event": "批量线性/双线性前向 + 温度缩放完成", "to": "Results"},
+          {"from": "Results", "event": "分布校验通过", "to": "PolicyDecide"},
+          {"from": "PolicyDecide", "event": "abstain/risk/conformal/cost/latency 标记完成", "to": "UsageDecorate"},
+          {"from": "UsageDecorate", "event": "route/cost/latency/trained 装饰完成", "to": "Done"}
+        ]
+      }
+      </script>
+    </section>
+
+    <section id="sm-cascade-01" data-state-machine="SM-CASCADE-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-CASCADE-01 级联升级</h3>
+      <p>primary（本地头）→ 策略判定不确定集合 → fallback（外部 SystemOne）→ 合并与 usage（REQ-CASCADE-POLICY-2、REQ-RISK-GATE-3、REQ-CONF-CASCADE-2、REQ-BENEFIT-EXPLORE-3）。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-CASCADE-01",
+        "initialState": "PrimaryDecide",
+        "states": ["PrimaryDecide", "CheckModality", "CheckUntrained", "EvaluatePolicy", "GateCheck", "Escalate", "FallbackDecide", "Merge", "UsageMerge", "LedgerRecord", "Returned", "Failed"],
+        "transitions": [
+          {"from": "PrimaryDecide", "event": "请求含 fallback 不支持的模态", "to": "CheckModality"},
+          {"from": "CheckModality", "event": "模态缺失", "to": "FallbackDecide", "reason": "modality"},
+          {"from": "PrimaryDecide", "event": "primary 抛 UNTRAINED 且 untrained_policy=fallback", "to": "CheckUntrained"},
+          {"from": "CheckUntrained", "event": "整单回退", "to": "FallbackDecide", "reason": "untrained"},
+          {"from": "PrimaryDecide", "event": "primary 成功", "to": "EvaluatePolicy"},
+          {"from": "EvaluatePolicy", "event": "hard gate 被拒绝", "to": "GateCheck", "reason": "risk_gate|conformal_gate"},
+          {"from": "GateCheck", "event": "退回 confidence < fallback_threshold", "to": "Escalate"},
+          {"from": "EvaluatePolicy", "event": "策略判定不确定集合非空", "to": "Escalate"},
+          {"from": "EvaluatePolicy", "event": "不确定集合为空", "to": "UsageMerge"},
+          {"from": "Escalate", "event": "benefit：记录 propensity 与 ledger", "to": "FallbackDecide"},
+          {"from": "FallbackDecide", "event": "fallback 返回子集结果", "to": "Merge"},
+          {"from": "FallbackDecide", "event": "重试预算耗尽/4xx/协议错误", "to": "Failed", "error": "502 BACKEND_UNAVAILABLE"},
+          {"from": "Merge", "event": "fallback 结果覆盖子集", "to": "UsageMerge"},
+          {"from": "UsageMerge", "event": "escalated/reason/fallback usage 合并", "to": "LedgerRecord"},
+          {"from": "LedgerRecord", "event": "benefit ledger 记录完成", "to": "Returned"},
+          {"from": "UsageMerge", "event": "非 benefit 策略", "to": "Returned"}
+        ]
+      }
+      </script>
+    </section>
+
+    <section id="sm-feedback-01" data-state-machine="SM-FEEDBACK-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-FEEDBACK-01 反馈写入与重训</h3>
+      <p>库 feedback API 的幂等、日志、重训与 q 更新路径（REQ-STORE-FEEDBACK-1、REQ-STORE-SQLITE-2、REQ-RISK-FEWSHOT-4、REQ-BENEFIT-FEEDBACK-2）。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-FEEDBACK-01",
+        "initialState": "ParseRequest",
+        "states": ["ParseRequest", "IdempotencyCheck", "ResolveItems", "GroupByQuestion", "AppendLog", "Accumulate", "ThresholdCheck", "RetrainOrUpdateQ", "Respond", "Rejected"],
+        "transitions": [
+          {"from": "ParseRequest", "event": "examples/items 合法", "to": "IdempotencyCheck"},
+          {"from": "ParseRequest", "event": "缺少 question/decision 或非法", "to": "Rejected", "error": "QUESTION_REQUIRED / REQUEST_INVALID"},
+          {"from": "IdempotencyCheck", "event": "同 key 同 body 命中缓存", "to": "Respond", "note": "返回缓存响应"},
+          {"from": "IdempotencyCheck", "event": "同 key 不同 body", "to": "Rejected", "error": "IDEMPOTENCY_CONFLICT"},
+          {"from": "IdempotencyCheck", "event": "新请求", "to": "ResolveItems"},
+          {"from": "ResolveItems", "event": "items 需审计日志解密且日志未启用", "to": "Rejected", "error": "DECISION_LOG_DISABLED / DECISION_NOT_FOUND / DECISION_EXPIRED"},
+          {"from": "ResolveItems", "event": "决策还原完成", "to": "GroupByQuestion"},
+          {"from": "GroupByQuestion", "event": "后端不支持反馈", "to": "Rejected", "error": "FEEDBACK_UNSUPPORTED"},
+          {"from": "GroupByQuestion", "event": "新问题超上限", "to": "Rejected", "error": "FEEDBACK_LIMIT_EXCEEDED"},
+          {"from": "GroupByQuestion", "event": "按 kind 分组", "to": "AppendLog"},
+          {"from": "AppendLog", "event": "SQLite 锁冲突/写失败", "to": "Rejected", "error": "FEEDBACK_STORE_BUSY"},
+          {"from": "AppendLog", "event": "日志已持久化", "to": "Accumulate"},
+          {"from": "Accumulate", "event": "内存样本/ledger 匹配与权重累计", "to": "ThresholdCheck"},
+          {"from": "ThresholdCheck", "event": "risk 样本数达 few_shot_n 或 benefit 匹配 ledger", "to": "RetrainOrUpdateQ"},
+          {"from": "ThresholdCheck", "event": "未达阈值", "to": "Respond"},
+          {"from": "RetrainOrUpdateQ", "event": "IRLS 拟合/收缩 q 更新完成", "to": "Respond"}
+        ]
+      }
+      </script>
+    </section>
+
+
+    <section id="sm-service-01" data-state-machine="SM-SERVICE-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-SERVICE-01 库构造、warmup 与就绪</h3>
+      <p>DecisionEngine::new/from_env：配置解析 → 资源加载 → warmup → ready（REQ-RUNTIME-LIFE-1、REQ-PACK-RESOLVE-2、REQ-CASCADE-BACKENDS-1）。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-SERVICE-01",
+        "initialState": "ConfigParsing",
+        "states": ["ConfigParsing", "ResourcesLoading", "WarmingUp", "Ready", "Degraded", "StartupFailed", "Stopping", "Stopped"],
+        "transitions": [
+          {"from": "ConfigParsing", "event": "配置非法（枚举/范围/互斥）", "to": "StartupFailed"},
+          {"from": "ConfigParsing", "event": "配置合法", "to": "ResourcesLoading"},
+          {"from": "ResourcesLoading", "event": "模型/pack/证书/风险模型/密钥/媒体 root 加载校验失败", "to": "StartupFailed"},
+          {"from": "ResourcesLoading", "event": "资源加载完成", "to": "WarmingUp"},
+          {"from": "WarmingUp", "event": "warmup 完成且 fallback 可用或无需 fallback", "to": "Ready"},
+          {"from": "WarmingUp", "event": "primary 就绪且 fallback 不可用", "to": "Degraded", "note": "readiness() 返回 ready=true 且 degraded=true"},
+          {"from": "WarmingUp", "event": "warmup 完成且 refuse 策略下无可读 pack", "to": "StartupFailed"},
+          {"from": "Ready", "event": "shutdown()/Drop", "to": "Stopping"},
+          {"from": "Degraded", "event": "shutdown()/Drop", "to": "Stopping"},
+          {"from": "Stopping", "event": "在途调用完成或 30s 超时", "to": "Stopped"}
+        ]
+      }
+      </script>
+    </section>
+
+
+    <section id="df-request-validate" data-dataflow="DF-REQUEST-VALIDATE" data-dataflow-dimension="technical" data-flow-from="IF-ENGINE-04" data-flow-to="MOD-SCHEMA-01" data-flow-direction="→" data-flow-transform="调用参数（state/questions/images/videos/media_kwargs/policy）→ 类型化 DecisionRequest；限额与 policy 校验；失败映射类型化错误" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-REQUEST-VALIDATE 调用参数校验数据流</h3>
+      <p>从 <a href="./02-SYSTEM.html#iface-if-engine-04">IF-ENGINE-04</a> 到 <a href="./02-SYSTEM.html#mod-schema-01">MOD-SCHEMA-01</a>：库 API 入口校验类型化请求并执行 REQ-SEC-LIMITS-1 / REQ-POLICY-FIELDS-1 校验；错误输出 GscDecisionError（REQ-LIB-ERR-1）。</p>
+    </section>
+
+    <section id="df-question-prompt" data-dataflow="DF-QUESTION-PROMPT" data-dataflow-dimension="technical" data-flow-from="MOD-QUESTION-02" data-flow-to="MOD-ENCODER-03" data-flow-direction="→" data-flow-transform="QuestionSpec + state → build_prompt 固定模板字符串（State/Question/类型行）" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-QUESTION-PROMPT 问题到 prompt 数据流</h3>
+      <p>从 <a href="./02-SYSTEM.html#mod-question-02">MOD-QUESTION-02</a> 到 <a href="./02-SYSTEM.html#mod-encoder-03">MOD-ENCODER-03</a>：按固定模板拼 prompt（见 12-ALGORITHMS ALGO-PROMPT-BUILD）；state 原样进入，不解析不裁剪。</p>
+    </section>
+
+    <section id="df-prompt-features" data-dataflow="DF-PROMPT-FEATURES" data-dataflow-dimension="technical" data-flow-from="MOD-ENCODER-03" data-flow-to="MOD-SERVICE-06" data-flow-direction="→" data-flow-transform="prompt 字符串 → tokenize → 模型前向 → masked mean pool → 固定投影 → CPU f32 [batch, feature_dim]" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-PROMPT-FEATURES 编码数据流</h3>
+      <p>Hash / CpuSimd / Cuda(cudarc+cuTile) / Hip(hiprc) / Intel(level-zero) / Mlx 各编码器后端统一输出 CPU f32 特征矩阵；投影规则为截断或右补零（REQ-ENC-TEXT-2）。</p>
+    </section>
+
+    <section id="df-feature-cache" data-dataflow="DF-FEATURE-CACHE" data-dataflow-dimension="technical" data-flow-from="MOD-ENCODER-03" data-flow-to="MOD-SERVICE-06" data-flow-direction="↔" data-flow-transform="prompt → 特征向量 LRU（默认 256，分片 16）；命中读，未命中写；有 media 时 decide 禁用缓存" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-FEATURE-CACHE 特征缓存数据流</h3>
+      <p>见 REQ-ENC-CACHE-3 与 REQ-PERF-CONCURRENCY-2；缓存键为 prompt 字符串，命中/未命中结果一致。</p>
+    </section>
+
+    <section id="df-features-heads" data-dataflow="DF-FEATURES-HEADS" data-dataflow-dimension="technical" data-flow-from="MOD-ENCODER-03" data-flow-to="MOD-HEADS-04" data-flow-direction="→" data-flow-transform="features [batch,dim] + 头权重/温度 → logits → sigmoid/softmax → Noul/Choice/Score 结果" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-FEATURES-HEADS 决策头前向数据流</h3>
+      <p>线性头（Noul/Choice/Score）与 option_scoring 双线性头；每问题一次 GEMM（REQ-PERF-HEADS-3）；结果按 REQ-SCHEMA-TYPES-1 校验。</p>
+    </section>
+
+    <section id="df-policy-usage" data-dataflow="DF-POLICY-USAGE" data-dataflow-dimension="technical" data-flow-from="MOD-SERVICE-06" data-flow-to="MOD-SERVICE-06" data-flow-direction="→" data-flow-transform="决策结果 + policy → abstained/abstentions 标记 → usage 装饰（route/cost_units/cost_usd/latency_ms/trained）" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-POLICY-USAGE 策略与 usage 数据流</h3>
+      <p>见 REQ-POLICY-ABSTAIN-2 与 REQ-CASCADE-USAGE-4；成本/延迟预算标记使用 setdefault 语义，abstained 排序输出。</p>
+    </section>
+
+    <section id="df-audit-log" data-dataflow="DF-AUDIT-LOG" data-dataflow-dimension="technical" data-flow-from="MOD-SERVICE-06" data-flow-to="MOD-STORE-10" data-flow-direction="→" data-flow-transform="DecisionResponse + 调用上下文 → 审计记录 JSONL（state 可选明文或 AES-256-GCM state_enc）；追加失败仅告警" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-AUDIT-LOG 审计日志数据流</h3>
+      <p>见 REQ-STORE-AUDIT-3；记录字段 v/decision_id/ts/questions/decisions/usage/trained/backend/policy?/state?|state_enc?。</p>
+    </section>
+
+    <section id="df-cascade-escalation" data-dataflow="DF-CASCADE-ESCALATION" data-dataflow-dimension="technical" data-flow-from="MOD-BACKEND-09" data-flow-to="INT-SYSTEMONE" data-flow-direction="↔" data-flow-transform="primary 决策 + 策略判定 → 不确定问题子集 → fallback.decide(state, subset) → 合并结果与 usage（escalated/reason/fallback）" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-CASCADE-ESCALATION 级联升级数据流</h3>
+      <p>见 REQ-CASCADE-POLICY-2、REQ-CASCADE-HTTP-3、REQ-CASCADE-USAGE-4；每状态一次 fallback 调用；benefit 策略记录 ledger 与 propensity。</p>
+    </section>
+
+    <section id="df-feedback-risk" data-dataflow="DF-FEEDBACK-RISK" data-dataflow-dimension="technical" data-flow-from="MOD-STORE-10" data-flow-to="MOD-RISK-07" data-flow-direction="→" data-flow-transform="kind=risk 反馈记录 → 按问题分组累积（最新 max_examples_per_question）→ 达 few_shot_n 触发 fit_logistic → 问题级 ErrorRiskModel" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-FEEDBACK-RISK 风险模型重训数据流</h3>
+      <p>见 REQ-RISK-FEWSHOT-4；参考样本来自其它问题累计样本；重启时从日志恢复并立即拟合达阈值问题。</p>
+    </section>
+
+    <section id="df-feedback-benefit" data-dataflow="DF-FEEDBACK-BENEFIT" data-dataflow-dimension="technical" data-flow-from="MOD-STORE-10" data-flow-to="MOD-BACKEND-09" data-flow-direction="→" data-flow-transform="kind=benefit 反馈 → ledger fingerprint 匹配 → 权重 min(1/ε,20) → 更新 observed/weighted → 收缩 q 更新升级阈值" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-FEEDBACK-BENEFIT 收益 q 更新数据流</h3>
+      <p>见 REQ-BENEFIT-FEEDBACK-2 与 REQ-BENEFIT-EXPLORE-3；ledger 不随日志恢复。</p>
+    </section>
+
+    <section id="df-media-fusion" data-dataflow="DF-MEDIA-FUSION" data-dataflow-dimension="technical" data-flow-from="IF-MEDIA-15" data-flow-to="MOD-ENCODER-03" data-flow-direction="→" data-flow-transform="媒体引用（root 路径/data URI/bytes）→ 校验与解码/抽帧 → 视觉编码向量 → 融合 features + media_weight*project(media)" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-MEDIA-FUSION 媒体融合数据流</h3>
+      <p>见 REQ-MEDIA-VALIDATION-1、REQ-MEDIA-VIDEO-2、REQ-MEDIA-FUSION-3；融合发生在文本特征之后、头前向之前。</p>
+    </section>
+
+    <section id="df-pack-load" data-dataflow="DF-PACK-LOAD" data-dataflow-dimension="technical" data-flow-from="MOD-PACK-05" data-flow-to="MOD-HEADS-04" data-flow-direction="→" data-flow-transform="pack 目录/manifest/共享索引 → 按签名/模板解析 heads.pt → 校验 dim/choice_head/schema_version → 应用温度 → 头 LRU" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>DF-PACK-LOAD 权重包加载数据流</h3>
+      <p>见 REQ-PACK-LAYOUT-1、REQ-PACK-RESOLVE-2、REQ-PACK-INDEX-4；warmup 遍历全部 checkpoint 路径并跳过不兼容项（告警）。</p>
+    </section>
+
+    <section id="pipe-encode" data-pipeline="PIPE-ENCODE" data-pipeline-type="encoder" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>PIPE-ENCODE 模型权重与图执行绑定契约（HF safetensors + 自研内核）</h3>
+      <p>本管道是 REQ-GPU-PRECISION-2-AC02 与 REQ-KERNEL-STACK-5 指定的模型绑定契约；Rust 侧直接读取 HF 模型目录（<code>config.json</code> + <code>tokenizer.json</code> + <code>*.safetensors</code>），按 <code>config.json</code> 架构字段构建自研计算图并在 KernelBackend 上执行；任何不支持/不匹配为启动错误（fail-closed，无静默降级）。</p>
+      <table>
+        <tr><th>项</th><th>契约</th></tr>
+        <tr><td>模型目录</td><td><code>config.json</code>（architectures/model_type、hidden_size、num_hidden_layers、num_attention_heads、num_key_value_heads、intermediate_size、hidden_act、rms_norm_eps/layer_norm_eps、rope_theta、vocab_size、max_position_embeddings、torch_dtype）；<code>tokenizer.json</code>（<code>tokenizers</code> crate 加载）；<code>*.safetensors</code>（<code>safetensors</code> crate 读取；权重名按架构前缀 <code>model.*</code>/<code>transformer.*</code>/<code>lm_head.*</code> 规范化）</td></tr>
+        <tr><td>支持架构</td><td>gpt2（causal，LayerNorm + GELU + 绝对位置编码）、llama/gemma 类（causal，RMSNorm + SwiGLU/GEGLU + RoPE + GQA，gemma 的 embedding 缩放与 GeGLU 变体）、bert 类（encoder-only，LayerNorm + GELU + 绝对位置编码）；未知架构启动错误</td></tr>
+        <tr><td>tokenize</td><td><code>input_ids</code> [batch, seq_len] int64；pad_token 为空复用 eos；批内 padding 到最长；truncation 当 DECISION_MAX_LENGTH 非 none/0（默认 256）</td></tr>
+        <tr><td>图执行</td><td>自研算子链：embedding → N ×（Norm → QKV 投影 → RoPE（若架构有）→ GQA/MHA attention（因果/非因果掩码、在线 softmax）→ O 投影 → 残差 → Norm → MLP（GELU/SwiGLU/GeGLU）→ 残差）→ 末层归一化 → 最后一层隐藏状态</td></tr>
+        <tr><td>KernelBackend</td><td>CUDA：cudarc 0.19（Driver/NVRTC/cuBLASLt，dynamic-loading）+ cutile 0.5.x tile 内核（Tensor Core mma，SM80+，CUDA 13.3+）；ROCm/HIP：hiprc 0.3（HIP Driver/hiprtc/hipBLASLt，dynamic-loading，rocm-* ABI 特性）+ 自研 HIP 内核（hsaco）；Intel：oxicuda-levelzero 0.5（feature intel）；Apple Silicon：mlx-rs 0.34；CPU：自研 SIMD 内核（AVX2/AVX-512/NEON/SVE 运行期分派）；算子/内核选择失败启动错误</td></tr>
+        <tr><td>池化</td><td>Rust 侧执行 masked mean pool：pooled = Σ(hidden*mask)/max(Σmask, 1)，mask 为 attention_mask；全 padding 行得零向量</td></tr>
+        <tr><td>投影</td><td>hidden == feature_dim 原样；否则取前 feature_dim 列（hidden &gt; feature_dim）或右侧补零（hidden &lt; feature_dim）</td></tr>
+        <tr><td>输出张量</td><td>恒为 CPU f32 [batch, feature_dim]（REQ-GPU-PRECISION-2-AC01）；GPU bf16/fp16 与 torch 参考容差 1e-3，CPU f32 容差 1e-5</td></tr>
+        <tr><td>校验失败</td><td>缺 config.json/tokenizer.json/safetensors、架构不支持、张量名/形状不符、dtype 不支持、内核编译失败 → 启动错误并输出可操作提示；运行期不猜测、不回退</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：03-PROCESS.html</address>
+  </footer>
+</body>
+</html>

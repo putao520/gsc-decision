@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>gsc-decision — 03-SCENARIO — 场景</title></head>
+<body>
+<main data-spec-content="">
+<h1>gsc-decision — 03-SCENARIO — 场景</h1>
+
+<section id="prd-sc-01" data-scenario="PRD-SC-01" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-01 快速开始：库内 hash 编码器冒烟</h3><ol>
+<li>外部 Rust 程序依赖 gsc-decision-core，构造 DecisionConfig（hash 编码器 dim 64，local 后端）并创建 DecisionEngine。</li>
+<li>调用 decide(state, questions) 传入 noul/choice/score 三问题。</li>
+<li>返回 DecisionResponse 含 schema_version='1'、decision_id、decisions（三类型字段齐全）、trained=false、usage。</li>
+<li>重复同请求得到相同 decisions（特征缓存与确定性 hash）。</li>
+</ol></section>
+
+<section id="prd-sc-02" data-scenario="PRD-SC-02" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-02 加载训练 pack（gpt2）</h3><ol>
+<li>设置 DECISION_CHECKPOINT_DIR=hf/packs/public-gpt2、DECISION_MODEL_ID=openai-community/gpt2、DECISION_FEATURE_DIM=768 构造引擎。</li>
+<li>构造期 warmup 加载 pack，readiness() 返回 ready 且 heads_loaded≥1，info() engine.heads 列出签名与 source。</li>
+<li>decide 返回 trained=true 且概率分布与参考实现容差内一致。</li>
+<li>DECISION_UNTRAINED=refuse 时未知签名请求返回 UNTRAINED_HEADS 错误含 signature/checkpoint_dir。</li>
+</ol></section>
+
+<section id="prd-sc-03" data-scenario="PRD-SC-03" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-03 四种级联策略</h3><ol>
+<li>DECISION_BACKEND=cascade + FALLBACK_URL 指向外部 SystemOne mock；threshold 0.6：低置信问题升级，usage.reason 缺省、escalated=升级数。</li>
+<li>DECISION_CASCADE_RISK_BUDGET=0.05 + risk.json：P(error)&gt;budget 升级，reason='risk'；gate 拒绝时 reason='risk_gate' 且退回 threshold。</li>
+<li>DECISION_CASCADE_POLICY=benefit + REMOTE_ACCURACY：gain&gt;0 升级，reason='benefit'；反馈更新 q；EXPLORE=0.05 产生 IPS 权重。</li>
+<li>DECISION_CASCADE_POLICY=conformal + conformal.json + risk.json：P(error)&gt;threshold 升级，reason='conformal'；gate 拒绝 reason='conformal_gate'；反馈返回 FEEDBACK_UNSUPPORTED。</li>
+</ol></section>
+
+<section id="prd-sc-04" data-scenario="PRD-SC-04" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-04 反馈闭环与重启恢复</h3><ol>
+<li>DECISION_FEEDBACK_PATH=data/feedback.jsonl + risk 级联 few_shot_n=10。</li>
+<li>调用 feedback(examples) 发送 10 条标注 → 响应 retrained=true，examples=10，reference=其它问题样本数。</li>
+<li>重启引擎（同配置重建）→ info() engine.feedback_restored 恢复计数，问题模型已重训。</li>
+<li>idempotency_key 重放返回缓存；同 key 不同 body 返回 IDEMPOTENCY_CONFLICT。</li>
+</ol></section>
+
+<section id="prd-sc-05" data-scenario="PRD-SC-05" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-05 审计日志与按 decision_id 反馈</h3><ol>
+<li>DECISION_DECISION_LOG=data/audit.jsonl + DECISION_DECISION_LOG_STATE=1 + KEY_FILE。</li>
+<li>decide → decision_id；审计日志写入 state_enc 而非明文。</li>
+<li>feedback with items[{decision_id,correct}] → 解密还原决策并接受。</li>
+<li>按 id 删除审计记录 → 返回 true；再次读取反馈返回 DECISION_NOT_FOUND。</li>
+</ol></section>
+
+<section id="prd-sc-06" data-scenario="PRD-SC-06" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-06 批量决策</h3><ol>
+<li>decide_many 多状态 → 结果顺序对应，usage 合并（escalated 求和，route 规则）。</li>
+<li>states×questions 全量 prompt 去重后一次编码，结果与逐状态 decide 一致。</li>
+<li>states 为空或超限返回 REQUEST_INVALID。</li>
+</ol></section>
+
+<section id="prd-sc-07" data-scenario="PRD-SC-07" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-07 库内训练与校准</h3><ol>
+<li>调用 train_heads 从 10–50 条标注样本构建单问题 pack（heads.pt + metadata.json + temperature.json）。</li>
+<li>调用 calibrate_heads 拟合温度并写 temperature.json，accept_calibration 在 ECE/Brier 不劣时接受。</li>
+<li>调用 fit_risk_model / fit_conformal_certificate 生成 risk.json 与 conformal.json。</li>
+<li>gate 拒绝时不创建输出目录；不覆盖非空输出。</li>
+</ol></section>
+
+<section id="prd-sc-08" data-scenario="PRD-SC-08" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-08 媒体输入</h3><ol>
+<li>DECISION_VISION_MODEL_ID=openai/clip-vit-base-patch32 + DECISION_MEDIA_ROOT=/srv/media。</li>
+<li>decide 带 images=["shot.png"] 与 media_kwargs={max_frames:8, media_weight:0.5}。</li>
+<li>文本特征 + 媒体特征融合后决策；info() modalities 含 image/video。</li>
+<li>越界路径/symlink/超大图像 → MEDIA_INVALID；纯文本后端 → MODALITY_NOT_SUPPORTED。</li>
+</ol></section>
+
+<section id="prd-sc-09" data-scenario="PRD-SC-09" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-09 Pack 解析与签名校验</h3><ol>
+<li>DECISION_PACK_REPO=slavabars/decision-cascade-packs@v1.5.0 启动：下载、校验 manifest sha256 与 Ed25519 签名、缓存到 revision 目录。</li>
+<li>verify_manifest 离线校验通过；篡改文件后校验失败。</li>
+<li>DECISION_PACK_REQUIRE_SIGNATURE=1 时未签名 manifest 启动失败。</li>
+<li>pack 缓存按 revision 目录布局管理，符号链接缓存目录拒绝破坏性操作。</li>
+</ol></section>
+
+<section id="prd-sc-10" data-scenario="PRD-SC-10" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-10 性能与并发</h3><ol>
+<li>基准：hash 编码器 + 3 问题，单请求 p50/p95 与并发吞吐对比参考实现。</li>
+<li>并发 64 调用（不同 state，同问题集）：编码批合并生效，特征缓存无竞争，无错误。</li>
+<li>criterion 基准回归门检查 p50/p95 不劣于基线 10%。</li>
+</ol></section>
+
+<section id="prd-sc-11" data-scenario="PRD-SC-11" data-groundedin="PRD-REQ-SDK-20" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-11 库内嵌快速开始</h3><p>外部 Rust 程序依赖 gsc-decision-core，构造 DecisionConfig（hash 编码器，local 后端）并创建 DecisionEngine；直接调用 decide(state, questions) 得到与参考实现决策契约同语义的 DecisionResponse；调用 decide_many 批量处理；无 HTTP 端口、无子进程。第二个 DecisionEngine 实例使用不同配置，二者缓存/统计互不干扰。</p></section>
+
+<section id="prd-sc-12" data-scenario="PRD-SC-12" data-groundedin="PRD-REQ-GPU-24" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-12 多后端切换</h3><p>同一 pack 在 NVIDIA 主机设 DECISION_ENCODER_BACKEND=cuda（cudarc + cuTile 自研内核），在 AMD ROCm 主机设 hip（hiprc + 自研 HIP 内核），在 Apple Silicon 设 mlx，在纯 CPU 主机设 cpu（自研 SIMD 内核）或 hash；各后端决策结果在容差内一致；请求 mlx 于 Linux、cuda 于无卡主机或 hip 于无 ROCm 主机时启动即报错并给出提示；info() config.encoder_backend 显示生效后端。</p></section>
+
+<section id="prd-sc-13" data-scenario="PRD-SC-13" data-groundedin="PRD-REQ-GPU-24" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-13 客户端跨平台矩阵</h3><p>客户端应用在 Windows（NVIDIA/AMD/Intel/无 GPU）、Linux（NVIDIA/AMD/Intel/无 GPU）、macOS（Apple Silicon/Intel Mac）内嵌 gsc-decision-core（不引入 wgpu）：无 GPU 或未启用 GPU feature 时 auto 使用自研 CPU SIMD；Windows NVIDIA 用 cuda、Intel 可选 intel、其余 cpu；Linux NVIDIA 用 cuda、AMD 用 hip、Intel 可选 intel、其余 cpu；macOS Apple Silicon 用 mlx、Intel Mac 用 cpu；同一 pack 在各平台输出容差内一致（CPU f32 1e-5、GPU f16/bf16 1e-3）；info() config.encoder_backend 回显生效后端；未启用 GPU 构建不依赖任何厂商 SDK 即可编译。</p></section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="12-ALGORITHMS">
+  <meta name="spec-category" content="algorithms">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <link href="04-DATA-MODEL.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 算法设计">
+  <title>gsc-decision — 算法设计</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"12-ALGORITHMS", "dependencies":["02-SYSTEM","04-DATA-MODEL"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 算法设计</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 算法设计</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <p>本文件承载 16 个核心算法（数值语义以参考实现为真源；统计量 f64，推理 f32；对拍容差见 PRD-SLA-02）。每个算法锚定 02-SYSTEM 的 REQ。</p>
+    <section id="algo-prompt-build" data-algorithm="ALGO-PROMPT-BUILD" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-PROMPT-BUILD prompt 拼接</h3><p>build_prompt(state, spec) 固定模板：&#x27;State: {state}&#x27; + &#x27;Question: {instructions}&#x27; + 类型行（noul: &#x27;True means: a. False means: b.&#x27;；choice: &#x27;Options: a, b&#x27; 或 &#x27;a: desc; b: desc&#x27;；score: &#x27;Scale: ...&#x27;）；build_option_prompt 无 state；state 原样不裁剪。</p><p>关联：REQ-ENC-TEXT-2, REQ-HEAD-OPTION-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-PROMPT-BUILD","title":"prompt 拼接","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-signature" data-algorithm="ALGO-SIGNATURE" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-SIGNATURE 问题签名</h3><p>questions_signature = sha256(json.dumps({name: spec_to_dict(spec)}, sort_keys=True, ensure_ascii=False))[:16]，分隔符为 Python 默认 &#x27;, &#x27; / &#x27;: &#x27;；template_signature 对 choice 去掉 options/criteria、保留 score levels；SHA-256 用 sha2 crate。</p><p>关联：REQ-PACK-LAYOUT-1, REQ-PACK-RESOLVE-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-SIGNATURE","title":"问题签名","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-hash-encode" data-algorithm="ALGO-HASH-ENCODE" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-HASH-ENCODE Hash 编码</h3><p>每文本 Unicode lowercase 后按空白 split；每 token UTF-8 bytes blake2b(digest_size=8)→16 hex→int % dim 累加 1.0；行 L2 范数&gt;0 则归一化；空文本零向量；输出 [batch,dim] f32。</p><p>关联：REQ-ENC-HASH-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-HASH-ENCODE","title":"Hash 编码","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-pool-project" data-algorithm="ALGO-POOL-PROJECT" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-POOL-PROJECT 池化与投影</h3><p>masked_mean_pool：pooled=Σ(hidden*mask)/max(Σmask,1)，全 padding 行零向量；project_features：hidden==feature_dim 原样，否则取前 feature_dim 列或右补零；输出 CPU f32；数值稳定（f64 累加可选，容差 1e-5）。</p><p>关联：REQ-ENC-TEXT-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-POOL-PROJECT","title":"池化与投影","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-softmax-temp" data-algorithm="ALGO-SOFTMAX-TEMP" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-SOFTMAX-TEMP 温度缩放与激活</h3><p>scaled=logits/T；noul p=sigmoid(scaled) 稳定分支（z≥0: 1/(1+e^-z)，否则 e^z/(1+e^z)）；choice/score softmax 减 max 稳定；choice 取最大概率首个（严格 &gt; 保持首个）；score=Σ i·p_i；confidence=2|p-0.5| 或 max。</p><p>关联：REQ-HEAD-LINEAR-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-SOFTMAX-TEMP","title":"温度缩放与激活","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-option-scoring" data-algorithm="ALGO-OPTION-SCORING" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-OPTION-SCORING 双线性选项打分</h3><p>option_embeddings E=[k,dim]（由 build_option_prompt 经编码器现算）；logits = (state_proj(f) @ option_proj(E)^T) * dim^-0.5；state_proj/option_proj 无 bias；温度同样作用于 logits；softmax 与线性 choice 同规则。</p><p>关联：REQ-HEAD-OPTION-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-OPTION-SCORING","title":"双线性选项打分","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-irls" data-algorithm="ALGO-IRLS" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-IRLS IRLS 逻辑回归拟合</h3><p>最小化 0.5||w||² + C·Σ logloss（C=0.2，bias 不正则）；牛顿步 grad=[w+C·Xᵀr, C·Σr]，H=[[I+C·Xᵀdiag(s)X+1e-8I, C·Xᵀs],[C·sᵀX, C·Σs+1e-8]]，s=clip(p(1-p),1e-12)；max|grad|&lt;tol(1e-8) 或 max_iter=100 停止；线性求解失败停止；n&lt;2/单类返回 zeros+logit(clip(mean,1e-6,1-1e-6))；线性代数用 nalgebra/faer（f64）。</p><p>关联：REQ-RISK-MODEL-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-IRLS","title":"IRLS 逻辑回归拟合","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-decision-features" data-algorithm="ALGO-DECISION-FEATURES" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-DECISION-FEATURES 风险特征</h3><p>decision_distribution：noul→[p,1-p]；choice/score→probabilities 值（无序，sum&gt;0 归一化）；否则 [confidence]。6 特征：confidence=order[0]；entropy=-Σp·ln(clip(p,1e-12,1))/ln(n)（n=1→0）；margin=order[0]-order[1]（n=1→1.0）；log_odds_gap=ln(clip(p1,1e-12))-ln(clip(p2,1e-12))（n=1→0）；n_classes=n；noul_logit=ln(p/(1-p))（p∈[1e-12,1-1e-12]，仅 noul 否则 0）。</p><p>关联：REQ-RISK-FEATURES-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-DECISION-FEATURES","title":"风险特征","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-risk-gate" data-algorithm="ALGO-RISK-GATE" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-RISK-GATE hard gate 判定</h3><p>gate_verdict(gate, delta)：None/空→(true,[])；excess 字典→worse=[k where float(v)&gt;float(delta)]，(len==0, worse)；否则 (bool(gate.accepted 默认 true), list(gate.worse 默认 []))。gate_rejected=!verdict(delta=0)[0]；被拒时升级规则退回 confidence&lt;fallback_threshold，reason=risk_gate|conformal_gate。</p><p>关联：REQ-RISK-GATE-3, REQ-CONF-CASCADE-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-RISK-GATE","title":"hard gate 判定","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-conformal-select" data-algorithm="ALGO-CONFORMAL-SELECT" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-CONFORMAL-SELECT 保形阈值选择</h3><p>min_certifiable_n=max(1,ceil(ln(delta)/ln(1-alpha)))；CP 上界：total==0 或 errors==total→1.0，errors==0→1-delta^(1/total)，否则 Beta(errors+1,total-errors).inverse_cdf(1-delta)（statrs Beta）；fixed-sequence：scores 稳定 argsort、分组 one-hot 累积、per_delta=delta/groups、min_group_n=min_certifiable_n(alpha/2, per_delta)；遍历 linspace(0,1,101)：accepted=searchsorted(sorted_scores,threshold,&#x27;right&#x27;)，accepted==0 或 accepted/n&lt;min_coverage 跳过，任一 accepted&lt;min_group_n 跳过，任一 upper&gt;alpha break，否则记录 best；无 best→threshold=-1.0,accepted=0,coverage=0,empirical_risk=null,upper_bound=1.0。</p><p>关联：REQ-CONF-CERT-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-CONFORMAL-SELECT","title":"保形阈值选择","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-benefit-policy" data-algorithm="ALGO-BENEFIT-POLICY" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-BENEFIT-POLICY 收益策略与 IPS</h3><p>threshold_for(q)=q-C/(1+D)；expected_gain(q,c)=(q-c)-C/(1+D)&gt;0 升级；C 默认 0.05（或价格表 fallback 价），D=1.0，W=50；shrink_accuracy=(prior*W+Σw·y)/(W+Σw)；explore_weight=min(1/ε,20)；fingerprint=(type, round(noul/score,6) 或 choice, round(confidence,6))；ledger deque(4096) 仅升级问题；探索：explore&gt;0 且 rng.random()&lt;explore 入选且 propensity=explore，否则 propensity=1.0；RNG 由 explore_seed 初始化（StdRng/ChaCha 与 Python random 不同——探索路径仅统计期望，不要求逐位对拍）。</p><p>关联：REQ-BENEFIT-POLICY-1, REQ-BENEFIT-FEEDBACK-2, REQ-BENEFIT-EXPLORE-3</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-BENEFIT-POLICY","title":"收益策略与 IPS","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-ece-drift" data-algorithm="ALGO-ECE-DRIFT" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-ECE-DRIFT ECE 与漂移</h3><p>ECE 10 bins：index=min(9,max(0,int(p*10)))，ECE=Σ (n_i/N)·|acc_i-conf_i|；空返回 0.0；drift_report 仅 known 问题输出 {examples,accuracy(round6),ece(round6),drift(ece&gt;threshold 且 examples≥min_examples 时 true/false 否则 null)}，其余计入 unpacked；metrics：Brier/多类 Brier/top-label ECE/selective risk@coverage/AURC/eAURC/coverage@risk。</p><p>关联：REQ-STORE-STATS-4, REQ-TRAIN-METRICS-4</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-ECE-DRIFT","title":"ECE 与漂移","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-cosine-neighbors" data-algorithm="ALGO-COSINE-NEIGHBORS" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-COSINE-NEIGHBORS 最近邻解释</h3><p>从 pack dataset.jsonl 读前 500 行（state 非空且 labels 含问题名）；prompt 构建后 encode；distance=1-cosine clamp [0,2]，query 范数 0→1.0；按距离排序取前 limit（默认 5，最大 20）；输出 {question,correct,distance}。</p><p>关联：REQ-EXPLAIN-PAYLOAD-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-COSINE-NEIGHBORS","title":"最近邻解释","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-audit-aesgcm" data-algorithm="ALGO-AUDIT-AESGCM" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-AUDIT-AESGCM 审计 state 加密</h3><p>AES-256-GCM（aes-gcm crate）：nonce 12 字节随机每记录新鲜；AAD=&#x27;decision-cascade:audit:state:v1:&#x27;+decision_id；key_id=sha256(key)[:8] hex；密文与 nonce base64；解密按 key_id 选密钥（首行当前，其余旧密钥），失败/无密钥返回不含 state 记录并告警；旧明文 state 仍可读。</p><p>关联：REQ-STORE-AUDIT-3</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-AUDIT-AESGCM","title":"审计 state 加密","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-encode-coalesce" data-algorithm="ALGO-ENCODE-COALESCE" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-ENCODE-COALESCE 编码批合并与去重</h3><p>请求内 prompt 去重（保持首次出现顺序）后一次 encode；decide_many 全量 states×questions 去重；encode 内部按 DECISION_ENCODE_BATCH 分块；跨请求合并：编码 worker 收集短窗口（默认 1ms）或凑满 max_batch 的多请求缺失 prompt，合并一次 encode 后按请求拆回（错误归属原请求）；DECISION_ENCODE_COALESCE=0 关闭；GPU 会话独占（专用 worker），CPU SIMD 内核按 token 数/线程池并发 DECISION_ENCODE_THREADS（默认 min(4,cores)）。</p><p>关联：REQ-PERF-BATCH-1, REQ-ENC-CACHE-3</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-ENCODE-COALESCE","title":"编码批合并与去重","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-backend-dispatch" data-algorithm="ALGO-BACKEND-DISPATCH" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-BACKEND-DISPATCH 多后端动态分派</h3><p>EncoderBackendRegistry 按名称（hash/cpu/cuda/hip/intel/mlx）构造实现 KernelBackend + StateEncoder/VisionEncoder 的实例；auto 选择：无 MODEL_ID→hash；有 MODEL_ID→设备性能优先探测（ALGO-DEVICE-RANK，cuda/hip/mlx/intel/cpu 候选评分最高者；DECISION_DEVICE_RANK=static 时按 cuda→hip→mlx→intel→cpu）；显式选择校验可用性，失败启动错误；每个后端封装独占 worker（GPU/Metal 不并发）；输出统一 CPU f32 [batch,feature_dim] 并复用 ALGO-POOL-PROJECT；capabilities 自描述 {modalities,devices,dtypes,formats}；第三方内核依赖锁版本并经 KernelBackend trait 隔离。</p><p>关联：REQ-ENC-BACKENDS-4, REQ-GPU-DEVICE-1, REQ-GPU-PRECISION-2, REQ-KERNEL-STACK-5</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-BACKEND-DISPATCH","title":"多后端动态分派","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-device-rank" data-algorithm="ALGO-DEVICE-RANK" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-DEVICE-RANK 设备探测与性能优先排序</h3><p>启动时枚举候选：已编译且驱动可用的后端（cuda 全部 GPU 索引、hip 全部 GPU 索引、mlx、intel、cpu 各 SIMD 档位）；对每个候选执行确定性微基准：固定形状 GEMM（如 [batch×seq, hidden]×[hidden, 3*hidden] 与 attention 代表块）固定 warmup、固定重复次数、固定 seed、CPU 固定线程数；评分为吞吐/延迟的归一化标量（如 ops/s 或 1/p50）；按评分降序选择，同分按 cuda>hip>mlx>intel>cpu 与索引升序 tie-break；DECISION_DEVICE_RANK=static 跳过基准使用固定优先级；结果写入 device_rank.json（含模型/驱动/后端版本指纹，失配重测）；候选探测异常记录 reason 并跳过；显式 DECISION_DEVICE 跳过探测直接使用。</p><p>关联：REQ-GPU-DEVICE-1</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-DEVICE-RANK","title":"设备探测与性能优先排序","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-kernel-gemm-attn" data-algorithm="ALGO-KERNEL-GEMM-ATTN" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-KERNEL-GEMM-ATTN 自研 GEMM 与 Attention 内核</h3><p>GEMM：分块（BM/BN/BK 常量泛型）tile 加载 + Tensor Core mma 累加（cuTile mma；HIP 侧 hiprc/hipBLASLt 或自研 mma 内核；CPU 侧 SIMD 微内核 + 线程池分块）；attention：Q/K/V tile 流式 + 在线 softmax（running max/sum 与重缩放，O(tile) 显存，不物化 N×N 分数矩阵），因果/非因果掩码、GQA/MHA；数值：softmax 减 max 稳定、fp32 累加（bf16/fp16 输入）、输出 CPU f32；与 torch 参考容差 GPU 1e-3 / CPU 1e-5；性能门 GEMM ≥ cuBLAS 90%。</p><p>关联：REQ-KERNEL-STACK-5, REQ-GPU-PRECISION-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-KERNEL-GEMM-ATTN","title":"自研 GEMM 与 Attention 内核","inputs":[],"outputs":[]}</script>
+    </section>
+    <section id="algo-model-graph" data-algorithm="ALGO-MODEL-GRAPH" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>ALGO-MODEL-GRAPH 模型图执行</h3><p>从 config.json 解析架构（gpt2 / llama-gemma / bert）：gpt2 路径 = embedding + 位置编码 → [LayerNorm → QKV Linear → attention（因果）→ O Linear → 残差 → LayerNorm → MLP(GELU) → 残差] ×N → 末层 LayerNorm；llama/gemma 路径 = embedding（gemma 缩放）→ [RMSNorm → QKV（GQA）→ RoPE → attention（因果）→ O → 残差 → RMSNorm → MLP(SwiGLU/GeGLU) → 残差] ×N → 末层 RMSNorm；bert 路径 = embedding + 位置/段编码 → [LayerNorm → QKV → attention（非因果）→ O → 残差 → LayerNorm → MLP(GELU) → 残差] ×N；输出最后一层隐藏状态 [batch, seq, hidden] → masked mean pool → project_features → CPU f32。</p><p>关联：REQ-KERNEL-STACK-5, REQ-ENC-TEXT-2</p>
+      <script type="application/ld+json">{"@type":"Algorithm","name":"ALGO-MODEL-GRAPH","title":"模型图执行","inputs":[],"outputs":[]}</script>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：12-ALGORITHMS.html</address>
+  </footer>
+</body>
+</html>

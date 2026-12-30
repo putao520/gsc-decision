@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="00-INDEX">
+  <meta name="spec-category" content="index">
+  <title>SPEC 设计文档目录 — gsc-decision</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecIndex",
+    "generated":"2026-12-30",
+    "stats":{"reqs":59,"entities":23,"apis":13,"tests":46,"algorithms":19,"bugs":0},
+    "documents":[
+      {"id":"00-INDEX","category":"index","title":"SPEC 目录索引"},
+      {"id":"01-BUSINESS","category":"4+1-scenario","title":"gsc-decision — 场景视图：业务架构"},
+      {"id":"02-SYSTEM","category":"4+1-logic","title":"gsc-decision — 逻辑视图：系统架构"},
+      {"id":"03-PROCESS","category":"4+1-process","title":"gsc-decision — 过程视图：核心流程"},
+      {"id":"04-DATA-MODEL","category":"4+1-develop","title":"gsc-decision — 开发视图：数据模型","entities":23},
+      {"id":"05-DEPLOYMENT","category":"4+1-physical","title":"gsc-decision — 物理视图：部署架构"},
+      {"id":"06-SECURITY","category":"security","title":"gsc-decision — 安全设计"},
+      {"id":"07-OPERATIONS","category":"operations","title":"gsc-decision — 运维设计"},
+      {"id":"08-PAGES","category":"pages","title":"gsc-decision — 页面设计（无页面面）"},
+      {"id":"09-ADMIN-CRUD","category":"admin-crud","title":"gsc-decision — Admin CRUD 映射"},
+      {"id":"10-REQUIREMENTS","category":"requirements","title":"gsc-decision — 需求契约","reqs":59},
+      {"id":"11-TESTING","category":"testing","title":"gsc-decision — 测试策略","tests":46},
+      {"id":"12-ALGORITHMS","category":"algorithms","title":"gsc-decision — 算法设计"},
+      {"id":"13-UX-DESIGN","category":"ux-design","title":"gsc-decision — 开发者体验（无前端）"},
+      {"id":"14-RUNTIME","category":"runtime-design","title":"gsc-decision — 运行时设计：生命周期 / 并发模型 / 时序模型"}
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>SPEC 设计文档目录 — gsc-decision</h1>
+    <p>共 15 个主文件、0 个子文件 | REQ: 59 | Entity: 23 | API: 13 | TEST: 46 | ALGO: 19 | BUG: 0</p>
+    <p>行为真源：<code>~/code/tools/decision-cascade</code> v1.16.4（commit a5642ae）。PRD 真源：<code>PRD/</code>。</p>
+  </header>
+  <main data-spec-content>
+    <section id="s1">
+      <h2>4+1 架构视图</h2>
+      <table data-index-table="4+1">
+        <tr><th>文件</th><th>视图</th><th>设计产物</th><th>子文件</th></tr>
+        <tr><td><a data-xref-type="spec-file" href="./01-BUSINESS.html">01-BUSINESS</a></td><td>场景视图</td><td>功能模块树/用例/指标维度</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./02-SYSTEM.html">02-SYSTEM</a></td><td>逻辑视图</td><td>模块 ×11 / 接口 ×13 / 决策 ×11 / 管道 / 集成</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./03-PROCESS.html">03-PROCESS</a></td><td>过程视图</td><td>SM ×4 / DF ×12</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./04-DATA-MODEL.html">04-DATA-MODEL</a></td><td>开发视图</td><td>Entity ×23 / DomainModel ×4</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./05-DEPLOYMENT.html">05-DEPLOYMENT</a></td><td>物理视图</td><td>部署拓扑/二进制/容器/单元</td><td>—</td></tr>
+      </table>
+    </section>
+    <section id="s2">
+      <h2>关联文档</h2>
+      <table data-index-table="support">
+        <tr><th>文件</th><th>类别</th><th>设计产物</th><th>子文件</th></tr>
+        <tr><td><a data-xref-type="spec-file" href="./06-SECURITY.html">06-SECURITY</a></td><td>安全设计</td><td>信任边界/隐私/媒体/密钥/令牌</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./07-OPERATIONS.html">07-OPERATIONS</a></td><td>运维监控</td><td>stats 快照/日志/就绪/关闭</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./08-PAGES.html">08-PAGES</a></td><td>页面设计</td><td>无页面面（纯库）</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./09-ADMIN-CRUD.html">09-ADMIN-CRUD</a></td><td>Admin CRUD</td><td>无管理后台；库函数映射</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./10-REQUIREMENTS.html">10-REQUIREMENTS</a></td><td>需求列表</td><td>REQ ×59 索引（契约正文见 02-SYSTEM）</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./11-TESTING.html">11-TESTING</a></td><td>测试策略</td><td>TEST ×46</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./12-ALGORITHMS.html">12-ALGORITHMS</a></td><td>核心算法</td><td>ALGO ×19</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./13-UX-DESIGN.html">13-UX-DESIGN</a></td><td>UX 设计</td><td>无前端产品；库开发者体验</td><td>—</td></tr>
+        <tr><td><a data-xref-type="spec-file" href="./14-RUNTIME.html">14-RUNTIME</a></td><td>运行时设计</td><td>SM-LIB-01 / SM-WORKER-01 / 并发拓扑 / 锁层级 / 时序模型 / 生命周期 API</td><td>—</td></tr>
+      </table>
+    </section>
+    <section id="s3">
+      <h2>PRD → SPEC 派生矩阵</h2>
+      <table>
+        <tr><th>PRD-REQ</th><th>SPEC REQ</th></tr>
+        <tr><td>PRD-REQ-TYPES-02</td><td>REQ-SCHEMA-TYPES-1, REQ-SCHEMA-VERSION-2</td></tr>
+        <tr><td>PRD-REQ-ENCODER-03</td><td>REQ-ENC-HASH-1, REQ-ENC-TEXT-2, REQ-ENC-CACHE-3</td></tr>
+        <tr><td>PRD-REQ-HEADS-04</td><td>REQ-HEAD-LINEAR-1, REQ-HEAD-OPTION-2, REQ-HEAD-CKPT-3</td></tr>
+        <tr><td>PRD-REQ-PACK-05</td><td>REQ-PACK-LAYOUT-1, REQ-PACK-RESOLVE-2, REQ-PACK-SIGN-3, REQ-PACK-INDEX-4</td></tr>
+        <tr><td>PRD-REQ-CASCADE-06</td><td>REQ-CASCADE-BACKENDS-1, REQ-CASCADE-POLICY-2, REQ-CASCADE-HTTP-3, REQ-CASCADE-USAGE-4</td></tr>
+        <tr><td>PRD-REQ-RISK-07</td><td>REQ-RISK-FEATURES-1, REQ-RISK-MODEL-2, REQ-RISK-GATE-3, REQ-RISK-FEWSHOT-4</td></tr>
+        <tr><td>PRD-REQ-CONFORMAL-08</td><td>REQ-CONF-CERT-1, REQ-CONF-CASCADE-2</td></tr>
+        <tr><td>PRD-REQ-BENEFIT-09</td><td>REQ-BENEFIT-POLICY-1, REQ-BENEFIT-FEEDBACK-2, REQ-BENEFIT-EXPLORE-3</td></tr>
+        <tr><td>PRD-REQ-STORE-10</td><td>REQ-STORE-FEEDBACK-1, REQ-STORE-SQLITE-2, REQ-STORE-AUDIT-3, REQ-STORE-STATS-4</td></tr>
+        <tr><td>PRD-REQ-MEDIA-11</td><td>REQ-MEDIA-VALIDATION-1, REQ-MEDIA-VIDEO-2, REQ-MEDIA-FUSION-3</td></tr>
+        <tr><td>PRD-REQ-PERF-15</td><td>REQ-PERF-BATCH-1, REQ-PERF-CONCURRENCY-2, REQ-PERF-HEADS-3, REQ-PERF-BENCH-5, REQ-RUNTIME-CONC-2, REQ-RUNTIME-TIME-3</td></tr>
+        <tr><td>PRD-REQ-POLICY-16</td><td>REQ-POLICY-FIELDS-1, REQ-POLICY-ABSTAIN-2</td></tr>
+        <tr><td>PRD-REQ-ROUTER-17</td><td>REQ-ROUTER-MODES-1</td></tr>
+        <tr><td>PRD-REQ-EXPLAIN-18</td><td>REQ-EXPLAIN-PAYLOAD-1</td></tr>
+        <tr><td>PRD-REQ-SECURITY-19</td><td>REQ-SEC-LIMITS-1, REQ-SEC-PRIVACY-2, REQ-SEC-FILES-4</td></tr>
+        <tr><td>PRD-REQ-SDK-20</td><td>REQ-LIB-EMBED-1, REQ-LIB-ERR-1, REQ-RUNTIME-LIFE-1</td></tr>
+        <tr><td>PRD-REQ-TRAIN-21</td><td>REQ-TRAIN-HEADS-1, REQ-TRAIN-CALIB-2, REQ-TRAIN-RISKCONF-3, REQ-TRAIN-METRICS-4</td></tr>
+        <tr><td>PRD-REQ-COMPAT-23</td><td>REQ-COMPAT-GOLDEN-1, REQ-COMPAT-ERRORS-2, REQ-COMPAT-PACK-3</td></tr>
+        <tr><td>PRD-REQ-GPU-24</td><td>REQ-GPU-DEVICE-1, REQ-GPU-PRECISION-2, REQ-ENC-BACKENDS-4</td></tr>
+        <tr><td>PRD-REQ-KERNEL-25</td><td>REQ-KERNEL-STACK-5</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <p>自动生成于 2026-12-30</p>
+  </footer>
+</body>
+</html>

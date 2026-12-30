@@ -1,0 +1,370 @@
+{
+  "schema_version": 1,
+  "tests": {
+    "TEST-UNIT-SCHEMA-1": [
+      "crates/gsc-decision-core/src/schema.rs::noul_result_new_and_json_shape",
+      "crates/gsc-decision-core/src/schema.rs::choice_result_new_shape_and_order",
+      "crates/gsc-decision-core/src/schema.rs::score_result_new_computes_expected_score_and_legend",
+      "crates/gsc-decision-core/src/schema.rs::validate_distribution_accepts_proper_form",
+      "crates/gsc-decision-core/src/schema.rs::validate_distribution_rejects_sum_off",
+      "crates/gsc-decision-core/src/schema.rs::normalize_sums_to_one_and_preserves_order",
+      "crates/gsc-decision-core/src/schema.rs::confidence_noul_edges"
+    ],
+    "TEST-UNIT-VERSION-1": [
+      "crates/gsc-decision-core/src/schema.rs::parse_version_accepts_major_and_minor",
+      "crates/gsc-decision-core/src/schema.rs::is_compatible_same_major",
+      "crates/gsc-decision-core/src/schema.rs::is_compatible_different_major",
+      "crates/gsc-decision-core/src/schema.rs::is_compatible_none_is_legacy",
+      "crates/gsc-decision-core/src/schema.rs::is_compatible_malformed_is_false",
+      "crates/gsc-decision-core/src/schema.rs::migrate_checkpoint_adds_version_to_legacy",
+      "crates/gsc-decision-core/src/schema.rs::migrate_checkpoint_treats_null_version_as_legacy"
+    ],
+    "TEST-UNIT-PROMPT-SIG-1": [
+      "crates/gsc-decision-core/src/question.rs::build_prompt_matches_reference_for_core_fixture",
+      "crates/gsc-decision-core/src/question.rs::build_prompt_matches_reference_edge_cases",
+      "crates/gsc-decision-core/src/question.rs::build_prompt_preserves_state_verbatim",
+      "crates/gsc-decision-core/src/question.rs::signature_payload_uses_python_default_separators",
+      "crates/gsc-decision-core/src/question.rs::questions_signature_matches_python_fixtures",
+      "crates/gsc-decision-core/src/question.rs::questions_signature_is_order_independent_but_option_order_sensitive",
+      "crates/gsc-decision-core/src/question.rs::template_signature_removes_choice_options_and_criteria_but_keeps_others",
+      "crates/gsc-decision-core/src/question.rs::build_option_prompt_matches_reference",
+      "crates/gsc-decision-core/src/question.rs::build_option_prompt_rejects_unknown_option"
+    ],
+    "TEST-UNIT-HASH-1": [
+      "crates/gsc-decision-core/src/encoder/mod.rs::new_rejects_zero_dim",
+      "crates/gsc-decision-core/src/encoder/mod.rs::single_token_buckets_match_python_reference",
+      "crates/gsc-decision-core/src/encoder/mod.rs::hello_world_dim_64_matches_python_fixture",
+      "crates/gsc-decision-core/src/encoder/mod.rs::lowercase_and_whitespace_collapse_to_same_vector",
+      "crates/gsc-decision-core/src/encoder/mod.rs::python_separator_whitespace_and_nbsp_split_like_python",
+      "crates/gsc-decision-core/src/encoder/mod.rs::unicode_lowercase_matches_python_fixture",
+      "crates/gsc-decision-core/src/encoder/mod.rs::greek_final_sigma_matches_python",
+      "crates/gsc-decision-core/src/encoder/mod.rs::repeated_tokens_accumulate",
+      "crates/gsc-decision-core/src/encoder/mod.rs::non_empty_rows_are_l2_normalized",
+      "crates/gsc-decision-core/src/encoder/mod.rs::empty_and_whitespace_texts_yield_zero_vector",
+      "crates/gsc-decision-core/src/encoder/mod.rs::encode_empty_input_returns_zero_rows"
+    ],
+    "TEST-UNIT-POOL-PROJ-1": [
+      "crates/gsc-decision-core/src/kernels/cpu.rs::masked_mean_pool_respects_mask",
+      "crates/gsc-decision-core/src/kernels/cpu.rs::project_features_truncates_and_pads",
+      "crates/gsc-decision-core/src/encoder/text.rs::project_features_truncates_and_zero_pads",
+      "crates/gsc-decision-core/src/encoder/text.rs::batch_padding_does_not_pollute_pooled_features",
+      "crates/gsc-decision-core/src/encoder/text.rs::bert_batch_padding_does_not_pollute_pooled_features",
+      "crates/gsc-decision-core/src/kernels/graph.rs::pool_and_project_helpers_follow_spec"
+    ],
+    "TEST-UNIT-CACHE-1": [
+      "crates/gsc-decision-core/src/encoder/cache.rs::zero_capacity_disables_cache",
+      "crates/gsc-decision-core/src/encoder/cache.rs::lru_eviction_and_move_to_end",
+      "crates/gsc-decision-core/src/encoder/cache.rs::with_shards_validates_and_splits_capacity",
+      "crates/gsc-decision-core/src/encoder/cache.rs::cache_hit_does_not_invoke_encode",
+      "crates/gsc-decision-core/src/encoder/cache.rs::duplicate_prompts_dedup_first_order_and_refill_in_order",
+      "crates/gsc-decision-core/src/encoder/cache.rs::row_count_mismatch_and_dim_mismatch_return_internal",
+      "crates/gsc-decision-core/src/service/mod.rs::service_cache_dedupes_prompts_and_reuses_feature_cache",
+      "crates/gsc-decision-core/src/service/mod.rs::service_feature_cache_disabled_when_size_zero",
+      "crates/gsc-decision-core/src/service/mod.rs::service_heads_cache_evicts_lru_entry"
+    ],
+    "TEST-UNIT-HEAD-LINEAR-1": [
+      "crates/gsc-decision-core/src/heads/mod.rs::noul_head_forward_and_confidence",
+      "crates/gsc-decision-core/src/heads/mod.rs::noul_head_temperature_scaling",
+      "crates/gsc-decision-core/src/heads/mod.rs::head_temperature_rejects_invalid_values",
+      "crates/gsc-decision-core/src/heads/mod.rs::choice_head_softmax_argmax_and_confidence",
+      "crates/gsc-decision-core/src/heads/mod.rs::choice_head_ties_pick_first_option",
+      "crates/gsc-decision-core/src/heads/mod.rs::choice_head_temperature_widens_distribution",
+      "crates/gsc-decision-core/src/heads/mod.rs::score_head_weighted_mean_and_uniform_mid_point"
+    ],
+    "TEST-UNIT-HEAD-OPTION-1": [
+      "crates/gsc-decision-core/src/heads/mod.rs::option_scoring_logits_formula_and_state_dependence",
+      "crates/gsc-decision-core/src/heads/mod.rs::option_scoring_rejects_bad_embedding_shape_and_feature_dim",
+      "crates/gsc-decision-core/src/heads/mod.rs::decision_heads_option_scoring_requires_embeddings",
+      "crates/gsc-decision-core/src/heads/mod.rs::decision_heads_rejects_feature_shape_mismatch",
+      "crates/gsc-decision-core/src/heads/mod.rs::build_option_embeddings_uses_option_prompts",
+      "crates/gsc-decision-core/src/heads/mod.rs::build_option_embeddings_propagates_encoder_error"
+    ],
+    "TEST-UNIT-HEAD-CKPT-1": [
+      "crates/gsc-decision-core/src/heads/mod.rs::safetensors_checkpoint_roundtrip",
+      "crates/gsc-decision-core/src/heads/mod.rs::safetensors_checkpoint_rejects_incompatible_schema",
+      "crates/gsc-decision-core/src/heads/mod.rs::safetensors_checkpoint_rejects_mismatched_dim",
+      "crates/gsc-decision-core/src/heads/mod.rs::safetensors_checkpoint_rejects_unknown_temperature",
+      "crates/gsc-decision-core/src/heads/mod.rs::decision_heads_temperatures_roundtrip_and_unknown_error",
+      "crates/gsc-decision-core/src/heads/mod.rs::decision_heads_seeded_initialization_is_deterministic"
+    ],
+    "TEST-UNIT-PACK-LAYOUT-1": [
+      "crates/gsc-decision-core/src/pack/metadata.rs::pack_dirs_and_checkpoint_paths_order_and_dedupe",
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_direct_signature_wins",
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_nested_fallback_and_index_roundtrip",
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_uses_template_for_option_scoring",
+      "crates/gsc-decision-core/src/pack/metadata.rs::template_matches_ignores_choice_options"
+    ],
+    "TEST-UNIT-PACK-RESOLVE-1": [
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_prefers_encoder_match_and_exact_signature",
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_dim_mismatch_falls_back",
+      "crates/gsc-decision-core/src/pack/metadata.rs::find_checkpoint_uses_template_for_option_scoring",
+      "crates/gsc-decision-core/src/pack/metadata.rs::warmup_loads_valid_and_skips_encoder_error_dim_and_duplicates",
+      "crates/gsc-decision-core/src/pack/metadata.rs::warmup_records_load_errors",
+      "crates/gsc-decision-core/src/pack/metadata.rs::untrained_policy_auto_and_validation"
+    ],
+    "TEST-UNIT-PACK-SIGN-1": [
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_accepts_valid_unsigned",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_checks_signature",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_rejects_bad_schema_and_empty_packs",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_rejects_bad_sha_missing_file_and_mismatch",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_rejects_missing_and_invalid_json",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_rejects_unsafe_names_and_files",
+      "crates/gsc-decision-core/src/pack/manifest.rs::resolve_pack_downloads_on_miss_and_uses_cache",
+      "crates/gsc-decision-core/src/pack/manifest.rs::resolve_pack_redownloads_corrupted_cache_and_refuses_symlink",
+      "crates/gsc-decision-core/src/pack/manifest.rs::resolve_pack_rejects_escaping_target"
+    ],
+    "TEST-UNIT-PACK-INDEX-1": [
+      "crates/gsc-decision-core/src/pack/index.rs::corrupt_index_file_is_ignored",
+      "crates/gsc-decision-core/src/pack/index.rs::index_dir_rejects_equal_checkpoint_root_and_bad_max_entries",
+      "crates/gsc-decision-core/src/pack/index.rs::lookup_detects_stale_checkpoint_and_metadata",
+      "crates/gsc-decision-core/src/pack/index.rs::lookup_verify_sha_detects_content_swap_with_same_mtime",
+      "crates/gsc-decision-core/src/pack/index.rs::make_key_handles_none_dim_and_encoder",
+      "crates/gsc-decision-core/src/pack/index.rs::store_lookup_roundtrip_and_stats",
+      "crates/gsc-decision-core/src/pack/index.rs::store_trims_entries_to_max_entries"
+    ],
+    "TEST-UNIT-CASCADE-POLICY-1": [
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_validates_threshold_and_exposes_union_capabilities",
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_skips_escalation_when_confident",
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_escalates_only_uncertain_subset",
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_missing_modality_and_untrained_fall_back_whole_request",
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_decide_many_escalates_each_state_and_reports_readiness"
+    ],
+    "TEST-UNIT-CASCADE-USAGE-1": [
+      "crates/gsc-decision-core/src/backend/usage.rs::strips_server_fields_top_level_and_fallback_recursively",
+      "crates/gsc-decision-core/src/backend/usage.rs::classifies_cascade_routes",
+      "crates/gsc-decision-core/src/backend/usage.rs::cost_units_prefers_price_per_call_when_priced",
+      "crates/gsc-decision-core/src/backend/usage.rs::latency_rounds_to_three_digits_with_python_ties",
+      "crates/gsc-decision-core/src/backend/usage.rs::merge_batch_usage_combines_trained_escalated_fallback_transferred_route",
+      "crates/gsc-decision-core/src/backend/pricing.rs::parses_models_object_and_default"
+    ],
+    "TEST-UNIT-RISK-FEATURES-1": [
+      "crates/gsc-decision-core/src/risk.rs::decision_features_noul_formula",
+      "crates/gsc-decision-core/src/risk.rs::decision_features_choice_and_score_formula",
+      "crates/gsc-decision-core/src/risk.rs::decision_features_single_outcome_and_clipping",
+      "crates/gsc-decision-core/src/risk.rs::decision_distribution_noul_choice_and_fallback"
+    ],
+    "TEST-UNIT-RISK-IRLS-1": [
+      "crates/gsc-decision-core/src/risk.rs::fit_logistic_separates_correct_from_error",
+      "crates/gsc-decision-core/src/risk.rs::fit_logistic_bias_is_unregularized_and_weights_shrink_to_zero",
+      "crates/gsc-decision-core/src/risk.rs::fit_logistic_single_class_and_short_input",
+      "crates/gsc-decision-core/src/risk.rs::fit_logistic_rejects_invalid_arguments",
+      "crates/gsc-decision-core/src/risk.rs::error_risk_model_predict_proba_rows_maps_feature_subset",
+      "crates/gsc-decision-core/src/risk.rs::error_risk_model_from_dict_defaults_and_roundtrip",
+      "crates/gsc-decision-core/src/risk.rs::error_risk_model_from_dict_rejects_invalid_payloads"
+    ],
+    "TEST-UNIT-RISK-GATE-1": [
+      "crates/gsc-decision-core/src/risk.rs::gate_verdict_and_rejection_branches",
+      "crates/gsc-decision-core/src/risk.rs::gate_verdict_excess_recomputes_with_delta",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::validates_bounds_and_config",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::gate_delta_can_relax_rejection",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::rejected_gate_falls_back_to_confidence_threshold"
+    ],
+    "TEST-UNIT-RISK-FEWSHOT-1": [
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::few_shot_threshold_table_and_refit_cadence",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::add_examples_requires_few_shot_and_limits_questions_and_truncates",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::feedback_journal_persists_and_restores",
+      "crates/gsc-decision-core/src/backend/risk_cascade.rs::reference_rows_use_explicit_reference_then_other_questions"
+    ],
+    "TEST-UNIT-CONFORMAL-1": [
+      "crates/gsc-decision-core/src/conformal.rs::min_certifiable_n_matches_reference_values",
+      "crates/gsc-decision-core/src/conformal.rs::clopper_pearson_upper_zero_errors_formula",
+      "crates/gsc-decision-core/src/conformal.rs::clopper_pearson_upper_matches_beta_quantiles",
+      "crates/gsc-decision-core/src/conformal.rs::certificate_fixture_90_10_values",
+      "crates/gsc-decision-core/src/conformal.rs::fixed_sequence_stops_before_lucky_late_threshold",
+      "crates/gsc-decision-core/src/conformal.rs::certificate_refuses_zero_coverage_on_min_coverage",
+      "crates/gsc-decision-core/src/conformal.rs::validate_certificate_rejects_bad_shapes_and_fields",
+      "crates/gsc-decision-core/src/backend/conformal_cascade.rs::conformal_info_surface_and_policy",
+      "crates/gsc-decision-core/src/backend/conformal_cascade.rs::escalation_uses_certificate_threshold_and_reason"
+    ],
+    "TEST-UNIT-BENEFIT-1": [
+      "crates/gsc-decision-core/src/benefit.rs::threshold_for_matches_q_minus_c_over_one_plus_d",
+      "crates/gsc-decision-core/src/benefit.rs::expected_gain_matches_reference_examples",
+      "crates/gsc-decision-core/src/benefit.rs::should_escalate_is_strictly_positive_gain",
+      "crates/gsc-decision-core/src/benefit.rs::shrink_accuracy_matches_plain_counts_and_caps",
+      "crates/gsc-decision-core/src/benefit.rs::explore_weight_is_inverse_propensity_with_cap",
+      "crates/gsc-decision-core/src/benefit.rs::decision_fingerprint_rounds_and_preserves_choice",
+      "crates/gsc-decision-core/src/benefit.rs::load_remote_accuracy_accepts_float_text",
+      "crates/gsc-decision-core/src/benefit.rs::validate_benefit_params_accepts_defaults_and_boundaries",
+      "crates/gsc-decision-core/src/backend/benefit_cascade.rs::escalates_only_below_measured_threshold",
+      "crates/gsc-decision-core/src/backend/benefit_cascade.rs::per_question_accuracy_and_default_mean"
+    ],
+    "TEST-UNIT-STORE-JSONL-1": [
+      "crates/gsc-decision-core/src/store/feedback.rs::check_record_sets_version_and_rejects_bad_input",
+      "crates/gsc-decision-core/src/store/feedback.rs::decision_to_record_matches_reference_shape",
+      "crates/gsc-decision-core/src/store/feedback.rs::record_to_decision_roundtrips_all_kinds",
+      "crates/gsc-decision-core/src/store/feedback.rs::jsonl_append_load_and_line_format",
+      "crates/gsc-decision-core/src/store/feedback.rs::jsonl_load_and_stats_keep_recent_limit",
+      "crates/gsc-decision-core/src/store/feedback.rs::jsonl_append_over_limit_rewrites_atomically",
+      "crates/gsc-decision-core/src/store/feedback.rs::predicted_probability_covers_all_branches"
+    ],
+    "TEST-UNIT-STORE-SQLITE-1": [
+      "crates/gsc-decision-core/src/store/sqlite.rs::creates_schema_sets_user_version_and_permissions",
+      "crates/gsc-decision-core/src/store/sqlite.rs::append_and_load_filters_by_kind",
+      "crates/gsc-decision-core/src/store/sqlite.rs::append_deduplicates_identical_payloads",
+      "crates/gsc-decision-core/src/store/sqlite.rs::dedup_key_is_sha256_of_sorted_payload",
+      "crates/gsc-decision-core/src/store/sqlite.rs::retention_keeps_newest_limit_rows",
+      "crates/gsc-decision-core/src/store/sqlite.rs::busy_error_maps_to_feedback_store_busy",
+      "crates/gsc-decision-core/src/store/sqlite.rs::read_only_store_rejects_append_and_reads"
+    ],
+    "TEST-UNIT-AUDIT-1": [
+      "crates/gsc-decision-core/src/store/audit.rs::key_id_is_sha256_prefix_and_parse_line_supports_hex_and_base64",
+      "crates/gsc-decision-core/src/store/audit.rs::encrypt_decrypt_roundtrip",
+      "crates/gsc-decision-core/src/store/audit.rs::decrypt_rejects_wrong_decision_id_and_tampering",
+      "crates/gsc-decision-core/src/store/audit.rs::record_encrypts_state_when_keys_given",
+      "crates/gsc-decision-core/src/store/audit.rs::compact_enforces_max_events",
+      "crates/gsc-decision-core/src/store/audit.rs::directory_0700_and_file_0600_permissions",
+      "crates/gsc-decision-core/src/store/audit.rs::is_expired_uses_ttl_and_unparseable_is_expired"
+    ],
+    "TEST-UNIT-STATS-1": [
+      "crates/gsc-decision-core/src/store/stats.rs::ece_bins_use_truncation_and_clamp",
+      "crates/gsc-decision-core/src/store/stats.rs::drift_report_known_question_fields_and_thresholds",
+      "crates/gsc-decision-core/src/store/stats.rs::calibration_payload_fields_sorted_and_unpacked",
+      "crates/gsc-decision-core/src/store/stats.rs::pack_ece_prefers_val_then_test_then_train",
+      "crates/gsc-decision-core/src/store/stats.rs::pack_gate_missing_is_unknown"
+    ],
+    "TEST-UNIT-MEDIA-1": [
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_data_uri_base64",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_data_uri_invalid",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_inline_without_root",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_path_rejects_symlink",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_path_rejects_escape_and_outside",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_path_rejects_non_regular_and_large",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_bytes_size_limits",
+      "crates/gsc-decision-core/src/media/mod.rs::decode_image_invalid_bytes"
+    ],
+    "TEST-UNIT-VIDEO-1": [
+      "crates/gsc-decision-core/src/media/video.rs::detect_auto_returns_option",
+      "crates/gsc-decision-core/src/media/video.rs::detect_off_and_invalid_modes",
+      "crates/gsc-decision-core/src/media/video.rs::probe_json_parsing_variants",
+      "crates/gsc-decision-core/src/media/video.rs::split_png_by_signature",
+      "crates/gsc-decision-core/src/media/video.rs::version_parsing_and_minimum",
+      "crates/gsc-decision-core/src/media/video.rs::frames_validates_limits_before_probe"
+    ],
+    "TEST-UNIT-MEDIA-FUSION-1": [
+      "crates/gsc-decision-core/src/media/mod.rs::hash_vision_matches_python_fixtures",
+      "crates/gsc-decision-core/src/media/mod.rs::hash_vision_empty_inputs_and_video_mean",
+      "crates/gsc-decision-core/src/media/mod.rs::encode_media_combines_modalities",
+      "crates/gsc-decision-core/src/media/mod.rs::fuse_features_projection_and_zero_weight",
+      "crates/gsc-decision-core/src/media/mod.rs::media_settings_from_kwargs_validation"
+    ],
+    "TEST-UNIT-ROUTER-1": [
+      "crates/gsc-decision-core/src/backend/router.rs::normalize_instructions_lowercases_strips_punctuation_and_cyrillic",
+      "crates/gsc-decision-core/src/backend/router.rs::spec_key_distinguishes_shape_and_sorted_criteria",
+      "crates/gsc-decision-core/src/backend/router.rs::route_off_and_empty_catalog_passthrough",
+      "crates/gsc-decision-core/src/backend/router.rs::route_exact_transfers_and_protects_explicit_target",
+      "crates/gsc-decision-core/src/backend/router.rs::route_embedding_threshold_and_invalid_arguments"
+    ],
+    "TEST-UNIT-EXPLAIN-1": [
+      "crates/gsc-decision-core/src/service/explain.rs::option_scores_match_reference_shapes",
+      "crates/gsc-decision-core/src/service/explain.rs::explain_builds_payload_with_metadata_transfers_and_neighbors",
+      "crates/gsc-decision-core/src/service/explain.rs::explain_omits_neighbors_when_limit_zero_or_no_source",
+      "crates/gsc-decision-core/src/service/explain.rs::explain_returns_empty_for_missing_inputs",
+      "crates/gsc-decision-core/src/service/explain.rs::cosine_distances_handles_zero_query_and_identity",
+      "crates/gsc-decision-core/src/service/explain.rs::rank_neighbors_sorts_limits_and_rounds"
+    ],
+    "TEST-CONTRACT-CASCADE-HTTP-1": [
+      "crates/gsc-decision-core/src/backend/http.rs::decide_posts_and_parses_answers_and_usage",
+      "crates/gsc-decision-core/src/backend/http.rs::retries_transient_status_once",
+      "crates/gsc-decision-core/src/backend/http.rs::does_not_retry_client_errors_and_reports_status",
+      "crates/gsc-decision-core/src/backend/http.rs::readiness_probes_health_and_reports_status",
+      "crates/gsc-decision-core/src/backend/http.rs::decide_many_calls_once_per_state",
+      "crates/gsc-decision-core/src/backend/http.rs::exhausted_budget_reports_timeout_without_state"
+    ],
+    "TEST-CONTRACT-FEEDBACK-1": [
+      "crates/gsc-decision-core/src/store/feedback.rs::jsonl_load_skips_invalid_lines",
+      "crates/gsc-decision-core/src/store/feedback.rs::record_to_decision_rejects_invalid_payloads",
+      "crates/gsc-decision-core/src/store/sqlite.rs::busy_error_maps_to_feedback_store_busy",
+      "crates/gsc-decision-core/src/service/mod.rs::decision_engine_feedback_unsupported_for_local_backend"
+    ],
+    "TEST-CONTRACT-POLICY-1": [
+      "crates/gsc-decision-core/src/service/policy.rs::validate_policy_accepts_defaults_and_none_fields",
+      "crates/gsc-decision-core/src/service/policy.rs::validate_policy_rejects_negative_and_non_finite",
+      "crates/gsc-decision-core/src/service/policy.rs::validate_policy_rejects_over_server_limits",
+      "crates/gsc-decision-core/src/service/policy.rs::off_policy_returns_no_abstentions",
+      "crates/gsc-decision-core/src/service/policy.rs::abstain_mode_marks_low_confidence_sorted",
+      "crates/gsc-decision-core/src/service/policy.rs::risk_mode_requires_model_and_budget",
+      "crates/gsc-decision-core/src/service/policy.rs::conformal_mode_checks_backend_policy_gate_and_threshold",
+      "crates/gsc-decision-core/src/service/policy.rs::validate_cost_budget_requires_price_for_external_model"
+    ],
+    "TEST-SECURITY-PRIVACY-1": [
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::privacy_sentinel_absent_from_errors_info_readiness_and_audit",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_path_rejects_symlink",
+      "crates/gsc-decision-core/src/media/mod.rs::resolve_bytes_size_limits",
+      "crates/gsc-decision-core/src/service/mod.rs::request_limits_validation_checks_state_and_questions",
+      "crates/gsc-decision-core/src/error.rs::internal_error_exposes_class_name_only"
+    ],
+    "TEST-GOLDEN-PARITY-1": [
+      "crates/gsc-decision-core/tests/parity_replay.rs::parity_golden_replay_matches_python_reference",
+      "crates/gsc-decision-core/tests/golden_pack_v08.rs::reference_pack_v0_8_0_loads_and_matches_python_golden"
+    ],
+    "TEST-CONTRACT-ERRORS-1": [
+      "crates/gsc-decision-core/src/error.rs::error_codes_map_to_expected_code_str",
+      "crates/gsc-decision-core/src/error.rs::modality_not_supported_envelope_matches_reference_shape",
+      "crates/gsc-decision-core/src/error.rs::untrained_heads_envelope_contains_signature_and_hint",
+      "crates/gsc-decision-core/src/error.rs::backend_unavailable_envelope_contains_backend_and_status",
+      "crates/gsc-decision-core/src/service/mod.rs::decision_engine_rejects_policy_over_limits",
+      "crates/gsc-decision-core/src/schema.rs::validate_distribution_rejects_negative_and_nan"
+    ],
+    "TEST-GOLDEN-PACK-1": [
+      "crates/gsc-decision-core/tests/golden_pack_v08.rs::reference_pack_v0_8_0_loads_and_matches_python_golden",
+      "crates/gsc-decision-core/src/pack/manifest.rs::verify_manifest_accepts_valid_unsigned"
+    ],
+    "TEST-PERF-BENCH-1": [
+      "crates/gsc-decision-core/src/kernels/cpu.rs::matmul_matches_scalar_reference",
+      "crates/gsc-decision-core/src/kernels/cpu.rs::softmax_rows_numerically_stable"
+    ],
+    "TEST-PERF-LOAD-1": [
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_multithread_matches_scalar_reference",
+      "crates/gsc-decision-core/src/encoder/cache.rs::concurrent_read_write_never_exceeds_capacity",
+      "crates/gsc-decision-core/src/encoder/coalesce.rs::enabled_concurrent_requests_coalesce_and_match_direct",
+      "crates/gsc-decision-core/src/backend/cascade.rs::cascade_decide_many_escalates_each_state_and_reports_readiness"
+    ],
+    "TEST-BACKEND-DISPATCH-1": [
+      "tests-consumer/backend-matrix/tests/matrix.rs::registered_backends_expose_consistent_factories_and_probes",
+      "tests-consumer/backend-matrix/tests/matrix.rs::unavailable_gpu_backends_fail_closed_without_fallback",
+      "tests-consumer/backend-matrix/tests/matrix.rs::auto_without_model_uses_hash_and_explicit_cpu_without_model_is_request_invalid",
+      "crates/gsc-decision-core/src/config/device.rs::parse_device_spec_accepts_all_documented_forms",
+      "crates/gsc-decision-core/src/backend/local.rs::local_backend_capabilities_and_readiness"
+    ],
+    "TEST-BACKEND-PARITY-1": [
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_single_thread_matches_scalar_reference",
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_multithread_matches_scalar_reference",
+      "crates/gsc-decision-core/src/kernels/cpu.rs::matmul_matches_scalar_reference",
+      "crates/gsc-decision-core/src/kernels/cpu.rs::layer_norm_matches_manual"
+    ],
+    "TEST-KERNEL-STACK-1": [
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_single_thread_matches_scalar_reference",
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_multithread_matches_scalar_reference",
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_rejects_invalid_shapes",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_gpt2_tiny_model_is_finite_and_deterministic",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_llama_and_gemma_are_causal_and_finite",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_bert_is_bidirectional_and_finite"
+    ],
+    "TEST-PLATFORM-MATRIX-1": [
+      "tests-consumer/backend-matrix/tests/matrix.rs::registered_backends_expose_consistent_factories_and_probes",
+      "tests-consumer/backend-matrix/tests/matrix.rs::unavailable_gpu_backends_fail_closed_without_fallback",
+      "tests-consumer/backend-matrix/tests/matrix.rs::auto_without_model_uses_hash_and_explicit_cpu_without_model_is_request_invalid",
+      "tests-consumer/backend-matrix/tests/matrix.rs::no_wgpu_dependency_in_workspace_lock",
+      "crates/gsc-decision-core/src/config/device.rs::parse_device_spec_accepts_all_documented_forms"
+    ],
+    "TEST-RUNTIME-1": [
+      "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::engine_concurrent_decide_matches_serial_under_load",
+      "crates/gsc-decision-core/src/service/mod.rs::decision_engine_info_and_readiness_payloads",
+      "crates/gsc-decision-core/src/service/mod.rs::decision_engine_shutdown_blocks_further_decisions",
+      "crates/gsc-decision-core/src/encoder/coalesce.rs::drop_shuts_down_worker_cleanly"
+    ],
+    "TEST-LIB-EMBED-1": [
+      "tests-consumer/embed-consumer/tests/embed.rs::external_crate_decide_decide_many_feedback_info_readiness",
+      "tests-consumer/embed-consumer/tests/embed.rs::two_instances_are_isolated_and_async_engine_has_no_runtime_dependency",
+      "crates/gsc-decision-core/src/service/mod.rs::decision_engine_local_hash_end_to_end"
+    ],
+    "TEST-TRAIN-1": [
+      "crates/gsc-decision-core/src/train/calibrate.rs::fit_temperature_recovers_overconfident_noul",
+      "crates/gsc-decision-core/src/train/calibrate.rs::accept_calibration_requires_ece_improvement_and_brier_not_worse",
+      "crates/gsc-decision-core/src/train/risk_conf.rs::fit_conformal_certificate_matches_reference_shape",
+      "crates/gsc-decision-core/src/train/risk_conf.rs::fit_conformal_certificate_with_risk_model",
+      "crates/gsc-decision-core/src/train/risk_conf.rs::risk_gate_certificate_has_reference_fields",
+      "crates/gsc-decision-core/src/train/metrics.rs::ece_and_brier_metrics"
+    ]
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "threshold_pct": 10.0,
+  "bench_version": "criterion-0.5",
+  "metrics": {
+    "engine/decide_concurrent_64": {
+      "p50_ns": 1894.415,
+      "p95_ns": 2052.803
+    },
+    "engine/decide_concurrent_8": {
+      "p50_ns": 6939.536,
+      "p95_ns": 12739.474
+    },
+    "engine/decide_hash_3q": {
+      "p50_ns": 15729.104,
+      "p95_ns": 16092.02
+    },
+    "engine/decide_many_16": {
+      "p50_ns": 114492.416,
+      "p95_ns": 122211.773
+    },
+    "engine/decide_many_64": {
+      "p50_ns": 470363.31,
+      "p95_ns": 779219.138
+    },
+    "engine/info": {
+      "p50_ns": 5308.842,
+      "p95_ns": 5369.275
+    },
+    "engine/readiness": {
+      "p50_ns": 16466.483,
+      "p95_ns": 16744.877
+    },
+    "hash_encode/batch_1": {
+      "p50_ns": 1975.596,
+      "p95_ns": 1992.04
+    },
+    "hash_encode/batch_16": {
+      "p50_ns": 31456.116,
+      "p95_ns": 31666.531
+    },
+    "hash_encode/batch_64": {
+      "p50_ns": 127388.938,
+      "p95_ns": 128662.541
+    },
+    "hash_encode/threads_8": {
+      "p50_ns": 47366.535,
+      "p95_ns": 59653.825
+    },
+    "heads/evaluate_3_types": {
+      "p50_ns": 1968.312,
+      "p95_ns": 2017.294
+    },
+    "heads/fused_linear_choice_64x64": {
+      "p50_ns": 9311.611,
+      "p95_ns": 9522.118
+    },
+    "heads/fused_linear_noul_64x64": {
+      "p50_ns": 7661.313,
+      "p95_ns": 8121.606
+    },
+    "heads/fused_linear_score_64x64": {
+      "p50_ns": 7899.045,
+      "p95_ns": 8077.672
+    },
+    "heads/option_scoring_bilinear": {
+      "p50_ns": 169.396,
+      "p95_ns": 172.327
+    },
+    "kernels/attention_64x12x64_causal": {
+      "p50_ns": 2159572.833,
+      "p95_ns": 2373276.069
+    },
+    "kernels/embedding_768": {
+      "p50_ns": 74.521,
+      "p95_ns": 81.182
+    },
+    "kernels/gelu_tanh_64x768": {
+      "p50_ns": 184301.134,
+      "p95_ns": 186177.428
+    },
+    "kernels/gemm_768x768": {
+      "p50_ns": 87837950.5,
+      "p95_ns": 89943621.15
+    },
+    "kernels/layer_norm_64x768": {
+      "p50_ns": 103789.304,
+      "p95_ns": 107028.41
+    },
+    "kernels/linear_16x768x768": {
+      "p50_ns": 3044343.912,
+      "p95_ns": 3295845.332
+    },
+    "kernels/masked_mean_pool_64x768": {
+      "p50_ns": 10693.401,
+      "p95_ns": 11715.438
+    },
+    "kernels/project_features_768_to_64": {
+      "p50_ns": 21.901,
+      "p95_ns": 28.438
+    },
+    "kernels/rms_norm_64x768": {
+      "p50_ns": 54849.726,
+      "p95_ns": 55764.94
+    },
+    "kernels/sigmoid_64x768": {
+      "p50_ns": 244123.88,
+      "p95_ns": 290480.821
+    },
+    "kernels/softmax_rows_64x3": {
+      "p50_ns": 1338.577,
+      "p95_ns": 1400.103
+    },
+    "kernels/swiglu_64x2048": {
+      "p50_ns": 850961.01,
+      "p95_ns": 944669.3
+    },
+    "kernels_gpt2/gpt2_cpu_simd_2layer_seq64": {
+      "p50_ns": 255260637.5,
+      "p95_ns": 259303510.3
+    },
+    "prompt/build_3q": {
+      "p50_ns": 1014.436,
+      "p95_ns": 1030.995
+    },
+    "prompt/signature_3q": {
+      "p50_ns": 7067.044,
+      "p95_ns": 7236.018
+    }
+  }
+}

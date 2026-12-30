@@ -1,0 +1,21 @@
+[package]
+name = "gsc-decision-encoder-mlx"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+gsc-decision-core = { path = "../gsc-decision-core" }
+half = "2"
+thiserror = "2"
+serde_json = "1"
+parking_lot = "0.12"
+safetensors = "0.6"
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+
+# mlx-rs 0.34 仅在 Apple Silicon（macOS aarch64）构建：其他平台不拉取/不链接 MLX，
+# 由 src/context/stub.rs 提供显式 BackendUnavailable 错误（REQ-ENC-BACKENDS-4-AC04）。
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+mlx-rs = { version = "0.34", default-features = false, features = ["metal", "accelerate"] }

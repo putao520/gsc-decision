@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="11-TESTING">
+  <meta name="spec-category" content="testing">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <link href="04-DATA-MODEL.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 测试策略">
+  <title>gsc-decision — 测试策略</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"11-TESTING", "dependencies":["02-SYSTEM","04-DATA-MODEL"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 测试策略</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 测试策略</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <p>本文件承载 46 条 TEST 契约（单元/契约/golden/性能/安全/部署/后端/内嵌库/训练）。每条 TEST 以 <code>data-req-ref</code> 锚定 02-SYSTEM 的 REQ；所有 REQ 至少被 1 条 TEST 覆盖（派生链审计门：漏派生=0/孤儿=0/断链=0）。对拍容差见 PRD-SLA-02 与 REQ-COMPAT-GOLDEN-1。</p>
+    <section id="test-strategy" data-artifact-type="test-strategy">
+      <h2>测试层级与执行门</h2>
+      <table>
+        <tr><th>层级</th><th>内容</th><th>执行</th></tr>
+        <tr><td>单元</td><td>schema/question/encoder/heads/pack/risk/conformal/benefit/store/media/router/explain 逐函数与数值对拍</td><td><code>cargo test --jobs 1</code></td></tr>
+        <tr><td>契约</td><td>库 API/SystemOne 客户端/反馈/策略/安全行为与错误码矩阵</td><td>库调用 + mock 外部服务</td></tr>
+        <tr><td>golden 对拍</td><td>Python 参考实现生成 golden JSON（固定 seed/pack 夹具），Rust 响应逐字段比较</td><td><code>scripts/parity/</code> 生成与比较</td></tr>
+        <tr><td>性能</td><td>criterion 基准 + baseline.json 回归门（劣化 &gt;10% 失败）+ 10 分钟压测 RSS 漂移 ≤5%</td><td><code>cargo bench</code> / CI 门</td></tr>
+        <tr><td>后端数值</td><td>hash/cpu/cuda/hip/intel/mlx 自研内核与 torch 参考容差（CPU 1e-5 / GPU 1e-3）</td><td>按平台 CI 门（含三 OS 平台矩阵）</td></tr>
+      </table>
+    </section>
+    <section id="test-matrix" data-artifact-type="test-matrix">
+      <h2>TEST 列表</h2>
+    <section id="test-unit-schema-1" data-test="TEST-UNIT-SCHEMA-1" data-req-ref="REQ-SCHEMA-TYPES-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-SCHEMA-1 类型与概率校验</h3><p>类型与概率校验：Noul/Choice/Score 置信度、choice 并列取首个、分布键集/非负/和 1±1e-6、SystemOne 答案解析拒绝非法值。</p><p>覆盖：REQ-SCHEMA-TYPES-1</p>
+    </section>
+    <section id="test-unit-version-1" data-test="TEST-UNIT-VERSION-1" data-req-ref="REQ-SCHEMA-VERSION-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-VERSION-1 版本兼容</h3><p>版本兼容：is_compatible major 规则、缺失视为 1.0、checkpoint 缺省补 &#x27;1&#x27;、高 major 拒绝。</p><p>覆盖：REQ-SCHEMA-VERSION-2</p>
+    </section>
+    <section id="test-unit-prompt-sig-1" data-test="TEST-UNIT-PROMPT-SIG-1" data-req-ref="REQ-ENC-TEXT-2 REQ-PACK-LAYOUT-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-PROMPT-SIG-1 prompt 模板逐字断言（noul/choice/score 有无 criteria）；questions_signature 用 Python 默认分隔符（&#x27;, &#x27; / &#x27;: &#x27;）核对；template_signature 去 choice options/criteria、保留 score levels；build_option_prompt 无 state。</h3><p>prompt 模板逐字断言（noul/choice/score 有无 criteria）；questions_signature 用 Python 默认分隔符（&#x27;, &#x27; / &#x27;: &#x27;）核对；template_signature 去 choice options/criteria、保留 score levels；build_option_prompt 无 state。</p><p>覆盖：REQ-ENC-TEXT-2, REQ-PACK-LAYOUT-1</p>
+    </section>
+    <section id="test-unit-hash-1" data-test="TEST-UNIT-HASH-1" data-req-ref="REQ-ENC-HASH-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-HASH-1 HashStateEncoder</h3><p>HashStateEncoder：大小写/空白/Unicode 小写、blake2b digest_size=8 → int % dim 累加、L2 归一化、空文本零向量、空输入 [0,dim]、dim=64 默认。</p><p>覆盖：REQ-ENC-HASH-1</p>
+    </section>
+    <section id="test-unit-pool-proj-1" data-test="TEST-UNIT-POOL-PROJ-1" data-req-ref="REQ-ENC-TEXT-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-POOL-PROJ-1 masked_mean_pool</h3><p>masked_mean_pool：mask 加权、clamp(min=1) 全 padding 行零向量、无 mask 取均值；project_features 截断/补零与 torch.eye 等价；输出 CPU f32；分块 batch 边界。</p><p>覆盖：REQ-ENC-TEXT-2</p>
+    </section>
+    <section id="test-unit-cache-1" data-test="TEST-UNIT-CACHE-1" data-req-ref="REQ-ENC-CACHE-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-CACHE-1 特征缓存</h3><p>特征缓存：LRU 容量 256/0 关闭、prompt 键去重保序、move_to_end、有 media 的 decide 禁用、decide_many 启用、命中与未命中逐位一致、encoder 行数不符报错。</p><p>覆盖：REQ-ENC-CACHE-3</p>
+    </section>
+    <section id="test-unit-head-linear-1" data-test="TEST-UNIT-HEAD-LINEAR-1" data-req-ref="REQ-HEAD-LINEAR-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-HEAD-LINEAR-1 Noul/Choice/Score 线性头</h3><p>Noul/Choice/Score 线性头：sigmoid/softmax 温度缩放（T=1 与 T≠1）、choice 取首个最大、score=Σi·p_i、legend 顺序、set_temperature 非正报错。</p><p>覆盖：REQ-HEAD-LINEAR-1</p>
+    </section>
+    <section id="test-unit-head-option-1" data-test="TEST-UNIT-HEAD-OPTION-1" data-req-ref="REQ-HEAD-OPTION-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-HEAD-OPTION-1 OptionScoringChoiceHead</h3><p>OptionScoringChoiceHead：state_proj/option_proj 无 bias、logits=&lt;state_proj(f),option_proj(e)&gt;/√dim、温度缩放、build_option_embeddings 维度与缺失 option 报错、choice_head 路由标记。</p><p>覆盖：REQ-HEAD-OPTION-2</p>
+    </section>
+    <section id="test-unit-head-ckpt-1" data-test="TEST-UNIT-HEAD-CKPT-1" data-req-ref="REQ-HEAD-CKPT-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-HEAD-CKPT-1 checkpoint</h3><p>checkpoint：保存/加载 schema_version/dim/choice_head/questions/temperature/state_dict 键形状；weights_only 语义；dim/choice_head 不匹配忽略并告警；头缓存 LRU 键 f&#x27;{dim}:{signature}&#x27; 与淘汰同步；未训练头 seed 复现。</p><p>覆盖：REQ-HEAD-CKPT-3</p>
+    </section>
+    <section id="test-unit-pack-layout-1" data-test="TEST-UNIT-PACK-LAYOUT-1" data-req-ref="REQ-PACK-LAYOUT-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-PACK-LAYOUT-1 pack 目录与 metadata/temperature 字段；扁平 &lt;dir&gt;/&lt;signature&gt;.pt、根 heads.pt+metadata.json、嵌套 &lt;dir&gt;/*/&lt;signature&gt;.pt 路径支持；去重。</h3><p>pack 目录与 metadata/temperature 字段；扁平 &lt;dir&gt;/&lt;signature&gt;.pt、根 heads.pt+metadata.json、嵌套 &lt;dir&gt;/*/&lt;signature&gt;.pt 路径支持；去重。</p><p>覆盖：REQ-PACK-LAYOUT-1</p>
+    </section>
+    <section id="test-unit-pack-resolve-1" data-test="TEST-UNIT-PACK-RESOLVE-1" data-req-ref="REQ-PACK-RESOLVE-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-PACK-RESOLVE-1 pack 查找顺序与 warmup</h3><p>pack 查找顺序与 warmup：精确签名优先、共享索引、metadata 遍历、option_scoring 模板匹配、dim 不匹配跳过告警、encoder 尾段匹配、fallback 包；untrained allow|refuse|fallback|auto 语义。</p><p>覆盖：REQ-PACK-RESOLVE-2</p>
+    </section>
+    <section id="test-unit-pack-sign-1" data-test="TEST-UNIT-PACK-SIGN-1" data-req-ref="REQ-PACK-SIGN-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-PACK-SIGN-1 manifest 校验（schema/name/files/sha256/路径逃逸）；Ed25519 canonical JSON 验签、PINNED_PUBKEYS key_id b862ead024018e5e、公钥 base64/hex/PEM 与 _FILE、REQUIRE_SIGNATURE=1 拒绝未签名、未知 key_id/篡改恒错；HF 源解析与缓存语义。</h3><p>manifest 校验（schema/name/files/sha256/路径逃逸）；Ed25519 canonical JSON 验签、PINNED_PUBKEYS key_id b862ead024018e5e、公钥 base64/hex/PEM 与 _FILE、REQUIRE_SIGNATURE=1 拒绝未签名、未知 key_id/篡改恒错；HF 源解析与缓存语义。</p><p>覆盖：REQ-PACK-SIGN-3</p>
+    </section>
+    <section id="test-unit-pack-index-1" data-test="TEST-UNIT-PACK-INDEX-1" data-req-ref="REQ-PACK-INDEX-4" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-PACK-INDEX-1 共享 heads 索引</h3><p>共享 heads 索引：键 root|dim|choice_head|encoder|signature、0700/0600、flock 1s 超时、mtime/size/sha 校验 stale 计 miss、容量 512 按 updated_at 保留、索引目录≠checkpoint 根。</p><p>覆盖：REQ-PACK-INDEX-4</p>
+    </section>
+    <section id="test-unit-cascade-policy-1" data-test="TEST-UNIT-CASCADE-POLICY-1" data-req-ref="REQ-CASCADE-POLICY-2 REQ-CASCADE-BACKENDS-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-CASCADE-POLICY-1 策略选择与优先级（benefit&gt;conformal&gt;risk&gt;threshold）、阈值升级 confidence&lt;threshold、modality/untrained 整单回退 reason、decide_many 每状态 fallback、非法策略启动错误、accepts_feedback 规则、capabilities 并集。</h3><p>策略选择与优先级（benefit&gt;conformal&gt;risk&gt;threshold）、阈值升级 confidence&lt;threshold、modality/untrained 整单回退 reason、decide_many 每状态 fallback、非法策略启动错误、accepts_feedback 规则、capabilities 并集。</p><p>覆盖：REQ-CASCADE-POLICY-2, REQ-CASCADE-BACKENDS-1</p>
+    </section>
+    <section id="test-unit-cascade-usage-1" data-test="TEST-UNIT-CASCADE-USAGE-1" data-req-ref="REQ-CASCADE-USAGE-4" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-CASCADE-USAGE-1 usage 清洗 strip_server_usage 递归移除、route 计算、cost_units/cost_usd round 规则、latency_ms round(3)、价格表解析与启动覆盖校验、batch usage 合并（trained/escalated/fallback/transferred/route）。</h3><p>usage 清洗 strip_server_usage 递归移除、route 计算、cost_units/cost_usd round 规则、latency_ms round(3)、价格表解析与启动覆盖校验、batch usage 合并（trained/escalated/fallback/transferred/route）。</p><p>覆盖：REQ-CASCADE-USAGE-4</p>
+    </section>
+    <section id="test-unit-risk-features-1" data-test="TEST-UNIT-RISK-FEATURES-1" data-req-ref="REQ-RISK-FEATURES-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-RISK-FEATURES-1 decision_features 6 维逐项数值与 numpy 对拍（noul/choice/score、k=2、k≥3、无 probabilities 退化）；LEGACY 3 特征。</h3><p>decision_features 6 维逐项数值与 numpy 对拍（noul/choice/score、k=2、k≥3、无 probabilities 退化）；LEGACY 3 特征。</p><p>覆盖：REQ-RISK-FEATURES-1</p>
+    </section>
+    <section id="test-unit-risk-irls-1" data-test="TEST-UNIT-RISK-IRLS-1" data-req-ref="REQ-RISK-MODEL-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-RISK-IRLS-1 fit_logistic</h3><p>fit_logistic：C=0.2、bias 不正则、单类/ n&lt;2 返回 zeros+logit(clip(mean))、IRLS 收敛权重对拍 ≤1e-5、retrained_with 合并与列选择、ErrorRiskModel predict_error 稳定分支、to_dict/from_dict legacy 推断。</p><p>覆盖：REQ-RISK-MODEL-2</p>
+    </section>
+    <section id="test-unit-risk-gate-1" data-test="TEST-UNIT-RISK-GATE-1" data-req-ref="REQ-RISK-GATE-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-RISK-GATE-1 gate_verdict</h3><p>gate_verdict：None/空→(true,[])、excess 按 delta 过滤、accepted/worse 回退、gate_rejected、级联构造 delta 重算、info() risk_gate 字段。</p><p>覆盖：REQ-RISK-GATE-3</p>
+    </section>
+    <section id="test-unit-risk-fewshot-1" data-test="TEST-UNIT-RISK-FEWSHOT-1" data-req-ref="REQ-RISK-FEWSHOT-4" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-RISK-FEWSHOT-1 RiskAwareCascadeBackend</h3><p>RiskAwareCascadeBackend：few_shot_n=10/None/&lt;2 行为、每问题最新 max_examples_per_question、达阈值 fit 与 reference 样本来自其它问题、反馈日志恢复与立即拟合、gate 拒绝退回 fallback_threshold 与 escalation_reason。</p><p>覆盖：REQ-RISK-FEWSHOT-4</p>
+    </section>
+    <section id="test-unit-conformal-1" data-test="TEST-UNIT-CONFORMAL-1" data-req-ref="REQ-CONF-CERT-1 REQ-CONF-CASCADE-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-CONFORMAL-1 min_certifiable_n、Clopper–Pearson 上界（0 错误公式与 Beta 分位数）、fixed-sequence 101 点网格选择与 break 语义、Bonferroni delta/组、零覆盖 threshold=-1.0、validate_certificate 拒绝 legacy、ConformalCascadeBackend 阈值/gate/reason/字段。</h3><p>min_certifiable_n、Clopper–Pearson 上界（0 错误公式与 Beta 分位数）、fixed-sequence 101 点网格选择与 break 语义、Bonferroni delta/组、零覆盖 threshold=-1.0、validate_certificate 拒绝 legacy、ConformalCascadeBackend 阈值/gate/reason/字段。</p><p>覆盖：REQ-CONF-CERT-1, REQ-CONF-CASCADE-2</p>
+    </section>
+    <section id="test-unit-benefit-1" data-test="TEST-UNIT-BENEFIT-1" data-req-ref="REQ-BENEFIT-POLICY-1 REQ-BENEFIT-FEEDBACK-2 REQ-BENEFIT-EXPLORE-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-BENEFIT-1 benefit</h3><p>benefit：threshold_for(q)=q-C/(1+D)、expected_gain&gt;0 升级、q 加载（float/路径/JSON、lower 优先）、shrink_accuracy、explore_weight 上限 20、fingerprint round6、ledger deque 4096、反馈匹配与仅匹配时更新、IPS 恢复、探索 propensity 与 RNG seed。</p><p>覆盖：REQ-BENEFIT-POLICY-1, REQ-BENEFIT-FEEDBACK-2, REQ-BENEFIT-EXPLORE-3</p>
+    </section>
+    <section id="test-unit-store-jsonl-1" data-test="TEST-UNIT-STORE-JSONL-1" data-req-ref="REQ-STORE-FEEDBACK-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-STORE-JSONL-1 JSONL 反馈日志</h3><p>JSONL 反馈日志：v=1/kind 校验、跳过非法行告警计数、limit 10000 截断、sort_keys 紧凑写+fsync、超限 tmp+fsync+replace 原子重写、record↔decision 往返与校验、predicted_probability。</p><p>覆盖：REQ-STORE-FEEDBACK-1</p>
+    </section>
+    <section id="test-unit-store-sqlite-1" data-test="TEST-UNIT-STORE-SQLITE-1" data-req-ref="REQ-STORE-SQLITE-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-STORE-SQLITE-1 SQLite 后端</h3><p>SQLite 后端：schema/user_version/WAL/busy_timeout、dedup_key sha256 UNIQUE、INSERT OR IGNORE、事务内裁剪 limit、锁冲突映射 FEEDBACK_STORE_BUSY、路径为目录报错、read_only 拒绝 append。</p><p>覆盖：REQ-STORE-SQLITE-2</p>
+    </section>
+    <section id="test-unit-audit-1" data-test="TEST-UNIT-AUDIT-1" data-req-ref="REQ-STORE-AUDIT-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-AUDIT-1 审计日志</h3><p>审计日志：记录字段、0600/0700、state opt-in、AES-256-GCM 加解密与 AAD 绑定 decision_id、key_id 选择与旧密钥、篡改/错密钥不泄露、TTL 过期、MAX_EVENTS/MAX_BYTES 裁剪、delete、is_expired 解析失败视为过期。</p><p>覆盖：REQ-STORE-AUDIT-3</p>
+    </section>
+    <section id="test-unit-stats-1" data-test="TEST-UNIT-STATS-1" data-req-ref="REQ-STORE-STATS-4" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-STATS-1 Stats 聚合与 ECE 10 bins、drift_report（known/unpacked、threshold、min_examples、round6）、calibration_payload gate 缺失 unknown、pack ece 来源。</h3><p>Stats 聚合与 ECE 10 bins、drift_report（known/unpacked、threshold、min_examples、round6）、calibration_payload gate 缺失 unknown、pack ece 来源。</p><p>覆盖：REQ-STORE-STATS-4</p>
+    </section>
+    <section id="test-unit-media-1" data-test="TEST-UNIT-MEDIA-1" data-req-ref="REQ-MEDIA-VALIDATION-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-MEDIA-1 媒体引用</h3><p>媒体引用：bytes/data URI base64 校验/无 root 的 inline 文本/root 路径 symlink 拒绝/逃逸/非普通文件/大小上限/增长检测；图像像素上限 bomb 防护、RGB 转换、错误消息不含路径。</p><p>覆盖：REQ-MEDIA-VALIDATION-1</p>
+    </section>
+    <section id="test-unit-video-1" data-test="TEST-UNIT-VIDEO-1" data-req-ref="REQ-MEDIA-VIDEO-2" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-VIDEO-1 视频</h3><p>视频：DECISION_VIDEO auto/on/off 探测与版本≥4.4、probe JSON 解析与 duration 校验、ffmpeg PNG 帧切分 ≤max_frames、像素校验、无帧报错、临时文件 O_EXCL 0600 清理、错误不含 stderr/路径。</p><p>覆盖：REQ-MEDIA-VIDEO-2</p>
+    </section>
+    <section id="test-unit-media-fusion-1" data-test="TEST-UNIT-MEDIA-FUSION-1" data-req-ref="REQ-MEDIA-FUSION-3" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-MEDIA-FUSION-1 HashVisionEncoder 分块 blake2b、Clip 视觉编码 get_image_features 回退、encode_videos 0.5*(mean+max)+L2、服务融合 mean/stack/mean 与 features + weight*project(media)、media_kwargs 校验、有媒体禁用特征缓存。</h3><p>HashVisionEncoder 分块 blake2b、Clip 视觉编码 get_image_features 回退、encode_videos 0.5*(mean+max)+L2、服务融合 mean/stack/mean 与 features + weight*project(media)、media_kwargs 校验、有媒体禁用特征缓存。</p><p>覆盖：REQ-MEDIA-FUSION-3</p>
+    </section>
+    <section id="test-unit-router-1" data-test="TEST-UNIT-ROUTER-1" data-req-ref="REQ-ROUTER-MODES-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-ROUTER-1 问题路由</h3><p>问题路由：off/exact/embedding 模式、normalize_instructions、_spec_key 相等、阈值、名字已在 catalog 保留、目标已在请求不转、transfers 映射、_remap 复制结果、usage.transferred。</p><p>覆盖：REQ-ROUTER-MODES-1</p>
+    </section>
+    <section id="test-unit-explain-1" data-test="TEST-UNIT-EXPLAIN-1" data-req-ref="REQ-EXPLAIN-PAYLOAD-1" data-test-categories="unit" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-UNIT-EXPLAIN-1 explain 载荷</h3><p>explain 载荷：options 顺序、neighbors 需 dataset.jsonl 与签名匹配、前 500 行过滤、距离 1-cosine clamp [0,2]、query 零范数 1.0、limit 默认 5 最大 20、calibration ece/temperature/threshold、异常仅告警不影响响应。</p><p>覆盖：REQ-EXPLAIN-PAYLOAD-1</p>
+    </section>
+    <section id="test-contract-cascade-http-1" data-test="TEST-CONTRACT-CASCADE-HTTP-1" data-req-ref="REQ-CASCADE-HTTP-3" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-CONTRACT-CASCADE-HTTP-1 外部 SystemOne 后端（mock server）</h3><p>外部 SystemOne 后端（mock server）：请求体形状与 spec_to_request、超时总预算与重试（仅网络/超时/429/5xx）、4xx 立即 BACKEND_UNAVAILABLE、退避 0.2s、连接超时、ready 探测、usage 校验、decide_many 逐状态、错误不含 state。</p><p>覆盖：REQ-CASCADE-HTTP-3</p>
+    </section>
+    <section id="test-contract-feedback-1" data-test="TEST-CONTRACT-FEEDBACK-1" data-req-ref="REQ-RISK-FEWSHOT-4 REQ-STORE-FEEDBACK-1" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-CONTRACT-FEEDBACK-1 feedback 反馈库函数</h3><p>feedback：examples/items 解析（items 解密）、幂等缓存 24h/256 与 IDEMPOTENCY_CONFLICT、分组重训与响应字段（retrained/examples/reference/pending）、上限 FEEDBACK_LIMIT_EXCEEDED、不支持 FEEDBACK_UNSUPPORTED、SQLite 忙 FEEDBACK_STORE_BUSY。</p><p>覆盖：REQ-RISK-FEWSHOT-4, REQ-STORE-FEEDBACK-1</p>
+    </section>
+    <section id="test-contract-policy-1" data-test="TEST-CONTRACT-POLICY-1" data-req-ref="REQ-POLICY-FIELDS-1 REQ-POLICY-ABSTAIN-2" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-CONTRACT-POLICY-1 policy</h3><p>policy：字段 extra=forbid/范围/上限返回 POLICY_LIMIT_EXCEEDED、off/abstain/risk/conformal 标记规则、缺 risk_model/conformal 证书返回 POLICY_UNSUPPORTED、cost/latency budget setdefault 标记、abstained 排序与 abstentions 映射、max_cost_usd 无价格返回 POLICY_UNSUPPORTED。</p><p>覆盖：REQ-POLICY-FIELDS-1, REQ-POLICY-ABSTAIN-2</p>
+    </section>
+    <section id="test-security-privacy-1" data-test="TEST-SECURITY-PRIVACY-1" data-req-ref="REQ-SEC-LIMITS-1 REQ-SEC-PRIVACY-2 REQ-SEC-FILES-4" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-SECURITY-PRIVACY-1 安全与隐私</h3><p>安全与隐私：请求限额边界、state/images/feedback 不出现在日志/错误/诊断（扫描断言）、密钥/日志/索引/媒体路径权限与 symlink 拒绝、错误消息不含 state。</p><p>覆盖：REQ-SEC-LIMITS-1, REQ-SEC-PRIVACY-2, REQ-SEC-FILES-4</p>
+    </section>
+    <section id="test-golden-parity-1" data-test="TEST-GOLDEN-PARITY-1" data-req-ref="REQ-COMPAT-GOLDEN-1" data-test-categories="golden" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-GOLDEN-PARITY-1 Python 参考实现 golden 对拍</h3><p>Python 参考实现 golden 对拍：decide、decide_many、SystemOne 协议转换、级联各策略、反馈、pack 加载、训练/校准产物（temperature/risk/conformal）；结构键集合精确、浮点容差 1e-5/未训练头 1e-4/GPU bf16 1e-3、时间/ID 字段格式校验。</p><p>覆盖：REQ-COMPAT-GOLDEN-1</p>
+    </section>
+    <section id="test-contract-errors-1" data-test="TEST-CONTRACT-ERRORS-1" data-req-ref="REQ-COMPAT-ERRORS-2 REQ-LIB-ERR-1" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-CONTRACT-ERRORS-1 错误码对拍</h3><p>错误码对拍：未训练头、模态不支持、policy 不支持/超限、媒体非法、审计日志禁用/未找到/过期、幂等冲突、反馈不支持/超限、后端不可用、SystemOne 非法问题等场景；比较 error.code 与附加字段（supported/requested、signature/checkpoint_dir、backend/status_code）；校验错误 detail 存在且 error.code=REQUEST_INVALID。</p><p>覆盖：REQ-COMPAT-ERRORS-2, REQ-LIB-ERR-1</p>
+    </section>
+    <section id="test-golden-pack-1" data-test="TEST-GOLDEN-PACK-1" data-req-ref="REQ-COMPAT-PACK-3 REQ-PACK-LAYOUT-1" data-test-categories="golden" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-GOLDEN-PACK-1 参考 pack 兼容</h3><p>参考 pack 兼容：fixtures/pack_v0.8.0.pt 与公开 gpt2 pack 加载、hash 编码器 1e-5、gpt2 CPU f32 1e-4、manifest 校验与签名结果一致（含错误情形）。</p><p>覆盖：REQ-COMPAT-PACK-3, REQ-PACK-LAYOUT-1</p>
+    </section>
+    <section id="test-perf-bench-1" data-test="TEST-PERF-BENCH-1" data-req-ref="REQ-PERF-BENCH-5 REQ-PERF-BATCH-1 REQ-PERF-HEADS-3" data-test-categories="perf" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-PERF-BENCH-1 criterion 基准与回归门</h3><p>criterion 基准与回归门：hash encode 批 1/16/64、头前向、prompt build+signature、decide 端到端单调用/8/64 并发、自研内核 gpt2 CPU/GPU 与单算子 GEMM/attention；baseline.json p50/p95 劣化 &gt;10% 失败；readiness()/info() p50 ≤0.1ms；批量 GEMM 数值一致。</p><p>覆盖：REQ-PERF-BENCH-5, REQ-PERF-BATCH-1, REQ-PERF-HEADS-3</p>
+    </section>
+    <section id="test-perf-load-1" data-test="TEST-PERF-LOAD-1" data-req-ref="REQ-PERF-CONCURRENCY-2" data-test-categories="perf" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-PERF-LOAD-1 并发隔离与压测</h3><p>并发隔离与压测：分片缓存无全局锁、请求局部状态隔离（benefit propensities/request id/abstentions）、异步包装不要求 runtime、panic 隔离不毒化共享状态、≥10 分钟压测 RSS 漂移 ≤5%、shutdown 排空零丢失。</p><p>覆盖：REQ-PERF-CONCURRENCY-2</p>
+    </section>
+    <section id="test-backend-dispatch-1" data-test="TEST-BACKEND-DISPATCH-1" data-req-ref="REQ-ENC-BACKENDS-4 REQ-GPU-DEVICE-1" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-BACKEND-DISPATCH-1 后端动态选择</h3><p>后端动态选择：auto 性能优先探测（枚举 CUDA/ROCm/MLX/Intel/CPU 候选、微基准评分、按分选最高、同分 tie-break cuda>hip>mlx>intel>cpu）、DECISION_DEVICE_RANK=performance|static、DECISION_DEVICE_CACHE 命中与失效、探测失败候选跳过且显式指定不可用即启动错误、显式 hash/cpu/cuda/hip/intel/mlx 可用性校验与未编译 feature 启动错误、DECISION_DEVICE/DECISION_DTYPE 校验、CPU+float16 错误、cudarc dynamic-loading/设备/SM/NVRTC、hiprc dynamic-loading/AMD 设备/hiprtc、oxicuda-levelzero 缺驱动失败 fail-closed 不回退、info() config.encoder_backend/config.devices 与 capabilities 回显、同进程多后端实例、KernelBackend 原语能力自描述。</p><p>覆盖：REQ-ENC-BACKENDS-4, REQ-GPU-DEVICE-1</p>
+    </section>
+    <section id="test-backend-parity-1" data-test="TEST-BACKEND-PARITY-1" data-req-ref="REQ-ENC-BACKENDS-4 REQ-GPU-PRECISION-2 REQ-KERNEL-STACK-5" data-test-categories="golden" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-BACKEND-PARITY-1 自研内核多后端数值对拍</h3><p>自研内核数值对拍：hash/cpu-simd/cuda(cudarc+cuTile)/hip(hiprc)/intel/mlx 对参考实现 torch 输出——CPU f32 1e-5、GPU bf16/fp16 1e-3；自研 GEMM/attention/norm/RoPE/SwiGLU/softmax/pool/heads 单算子逐项对拍；模型加载契约（config.json + safetensors + tokenizer.json）缺文件/架构不支持/张量形状不符启动失败；cudarc+cuTile、hiprc、intel 与 mlx 路径按平台 CI 门；自研 GEMM 达到 cuBLAS 同尺寸 ≥90%。</p><p>覆盖：REQ-ENC-BACKENDS-4, REQ-GPU-PRECISION-2, REQ-KERNEL-STACK-5</p>
+    </section>
+    <section id="test-kernel-stack-1" data-test="TEST-KERNEL-STACK-1" data-req-ref="REQ-KERNEL-STACK-5 REQ-ENC-BACKENDS-4" data-test-categories="golden" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-KERNEL-STACK-1 自研算子与图执行</h3><p>自研算子与图执行：embedding/norm/RoPE/GQA-MHA attention（因果/非因果、在线 softmax）/SwiGLU-GELU/残差/pool/project/heads/softmax-sigmoid 单算子与整图对拍 torch；支持 gpt2、llama/gemma、bert 架构加载与输出；CPU SIMD（AVX2/AVX-512/NEON/SVE）、ROCm/HIP、Intel Level Zero 与 fp32/f16/bf16 路径；cudarc+cuTile 与 hiprc GEMM/attention 性能与数值门（≥cuBLAS/hipBLAS 90%、bf16 1e-3）；项目专用融合内核（QKV+RoPE、attention 在线 softmax、Norm+残差、MLP 激活、pool+投影、heads）逐项对拍 torch；不依赖 Candle/ONNX Runtime/torch 的依赖树断言。</p><p>覆盖：REQ-KERNEL-STACK-5, REQ-ENC-BACKENDS-4</p>
+    </section>
+    <section id="test-platform-matrix-1" data-test="TEST-PLATFORM-MATRIX-1" data-req-ref="REQ-ENC-BACKENDS-4 REQ-GPU-DEVICE-1 REQ-GPU-PRECISION-2" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-PLATFORM-MATRIX-1 客户端跨平台矩阵</h3><p>客户端跨平台矩阵：Windows/Linux/macOS × NVIDIA/AMD/Intel/无 GPU 每格验证 auto 性能优先选择与输出容差（无 GPU→CPU SIMD；Windows NVIDIA→cuda、AMD/无 GPU→cpu、Intel→intel（可选）或 cpu；Linux NVIDIA→cuda、AMD→hip、Intel→intel（可选）、其余→cpu；macOS Apple Silicon→mlx、Intel Mac→cpu）；无厂商 SDK 构建机可编译；显式后端缺失 fail-closed；info() 回显生效后端；不引入 wgpu。</p><p>覆盖：REQ-ENC-BACKENDS-4, REQ-GPU-DEVICE-1, REQ-GPU-PRECISION-2</p>
+    </section>
+    <section id="test-runtime-1" data-test="TEST-RUNTIME-1" data-req-ref="REQ-RUNTIME-LIFE-1 REQ-RUNTIME-CONC-2 REQ-RUNTIME-TIME-3" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-RUNTIME-1 生命周期/并发/时序</h3><p>生命周期：new/from_env 状态推进（Created→Configured→Probing→Warming→Ready）、失败态保留原因、Ready 前 decide 返回 EngineNotReady、shutdown 幂等/排空/释放 worker/存储 flush、Drop 兜底、多实例隔离；并发：有界队列背压不丢不 panic、GPU 每设备 1 worker 独占、Hash 内联、锁层级无反向、取消传播（drop/超时）、worker panic 捕获不毒化、并发结果与串行一致；时序：单调时钟不受墙钟跳变影响、调用 deadline 传播到编码等待与外部后端预算、coalesce 1ms 窗口 FIFO、审计先尝试后返回、删除/读取线性化、超时常量表默认值。</p><p>覆盖：REQ-RUNTIME-LIFE-1, REQ-RUNTIME-CONC-2, REQ-RUNTIME-TIME-3</p>
+    </section>
+    <section id="test-lib-embed-1" data-test="TEST-LIB-EMBED-1" data-req-ref="REQ-LIB-EMBED-1 REQ-LIB-ERR-1" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-LIB-EMBED-1 内嵌库</h3><p>内嵌库：外部 crate 链接 gsc-decision-core 调 decide/decide_many/feedback/calibrate/info/readiness；显式 DecisionConfig 绕过环境变量；同进程两实例隔离；默认 feature 不引入 axum/hyper/CLI/异步运行时依赖；库返回与参考实现契约逐字段一致；错误码与附加字段对拍（REQ-LIB-ERR-1）；doctest 通过。</p><p>覆盖：REQ-LIB-EMBED-1, REQ-LIB-ERR-1</p>
+    </section>
+    <section id="test-train-1" data-test="TEST-TRAIN-1" data-req-ref="REQ-TRAIN-HEADS-1 REQ-TRAIN-CALIB-2 REQ-TRAIN-RISKCONF-3 REQ-TRAIN-METRICS-4" data-test-categories="contract" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>TEST-TRAIN-1 训练/校准/风险/conformal 拟合</h3><p>训练/校准/风险/conformal 拟合：train_heads SFT 确定性 seed 与输出包结构、温度网格 200 点只软化与 accept_calibration 门、risk.json gate 指标（AURC/eAURC/coverage@risk）、conformal.json 证书与 gate.test、ECE/Brier/selective 指标数值对拍 1e-6。</p><p>覆盖：REQ-TRAIN-HEADS-1, REQ-TRAIN-CALIB-2, REQ-TRAIN-RISKCONF-3, REQ-TRAIN-METRICS-4</p>
+    </section>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：11-TESTING.html</address>
+  </footer>
+</body>
+</html>

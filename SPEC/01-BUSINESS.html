@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="01-BUSINESS">
+  <meta name="spec-category" content="4+1-scenario">
+  <meta name="spec-title" content="gsc-decision — 场景视图：业务架构">
+  <title>gsc-decision — 场景视图：业务架构</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"01-BUSINESS", "dependencies":[], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 场景视图：业务架构</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 场景视图：业务架构</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+  <section id="artifact-function-module-tree" data-artifact-type="function-module-tree"><h2>功能模块树</h2><pre>gsc-decision-core（可内嵌库）
+├── M01 schema（类型/校验/版本）
+├── M02 question（规格/prompt/signature/路由）
+├── M03 encoder（hash/text/vision/缓存/多后端注册）
+├── M04 heads（线性/双线性/温度/checkpoint）
+├── M05 pack（目录/查找/签名/索引/HF）
+├── M06 service（本地引擎/缓存/warmup/explain/catalog/库生命周期）
+├── M07 risk（特征/逻辑回归/gate/few-shot）
+├── M08 conformal（证书/CP 上界/校验）
+├── M09 backend（local/http/cascade/risk/benefit/conformal）
+├── M10 store（反馈 JSONL/SQLite、审计日志、统计/漂移）
+├── M11 media（路径安全/图像/ffmpeg/融合）
+└── train（头训练/温度校准/风险与 conformal 拟合/评估指标）
+编码器后端 crate：encoder-cuda / encoder-hip / encoder-intel / encoder-mlx（可选 feature）
+内核：core::kernels（KernelBackend trait + 自研 CPU SIMD 内核）</pre></section>
+  <section id="artifact-use-case-diagram" data-artifact-type="use-case-diagram"><h2>用例图</h2><ul>
+    <li>UC-01 调用方用 typed decisions 做路由/审核（PRD-SC-01/02）</li>
+    <li>UC-02 调用方配置级联策略省钱（PRD-SC-03）</li>
+    <li>UC-03 模型维护者反馈闭环与再校准（PRD-SC-04）</li>
+    <li>UC-04 安全复核审计日志加密与删除（PRD-SC-05）</li>
+    <li>UC-05 批量决策（PRD-SC-06）</li>
+    <li>UC-06 库内训练与校准（PRD-SC-07）</li>
+    <li>UC-07 多模态决策（PRD-SC-08）</li>
+    <li>UC-08 pack 解析与签名校验（PRD-SC-09）</li>
+    <li>UC-09 性能压测与回归（PRD-SC-10）</li>
+    <li>UC-10 进程内嵌入与多实例（PRD-SC-11）</li>
+    <li>UC-11 跨平台多后端与设备选择（PRD-SC-12/13）</li>
+  </ul></section>
+  <section id="artifact-metrics-dimension" data-artifact-type="metrics-dimension"><h2>指标维度表</h2><table><tr><th>指标</th><th>维度</th><th>目标</th></tr>
+    <tr><td>golden 对拍通过率</td><td>全决策路径/全错误码/全策略</td><td>100%</td></tr>
+    <tr><td>hash 路径单请求延迟</td><td>CPU，3 问题</td><td>p50 ≤0.5ms，p95 ≤2ms</td></tr>
+    <tr><td>并发吞吐</td><td>CPU，8 并发闭环</td><td>≥5× Python 参考</td></tr>
+    <tr><td>gpt2 推理延迟</td><td>GPU bf16 256 tok</td><td>p50 ≤10ms，p95 ≤25ms</td></tr>
+    <tr><td>统计数值误差</td><td>ECE/Brier/AURC/CP</td><td>≤1e-6</td></tr>
+    <tr><td>隐私违规</td><td>日志/错误/诊断</td><td>0</td></tr>
+    <tr><td>配置错误 fail-closed</td><td>启动/请求</td><td>100%</td></tr>
+    <tr><td>派生链缺口</td><td>PRD→SPEC→TEST</td><td>0</td></tr>
+  </table></section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：01-BUSINESS.html</address>
+  </footer>
+</body>
+</html>

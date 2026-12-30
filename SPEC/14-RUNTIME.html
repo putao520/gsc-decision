@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="14-RUNTIME">
+  <meta name="spec-category" content="runtime-design">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <link href="03-PROCESS.html" rel="spec:depends">
+  <link href="04-DATA-MODEL.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 运行时设计：生命周期 / 并发模型 / 时序模型">
+  <title>gsc-decision — 运行时设计：生命周期 / 并发模型 / 时序模型</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"14-RUNTIME", "dependencies":["02-SYSTEM","03-PROCESS","04-DATA-MODEL"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 运行时设计：生命周期 / 并发模型 / 时序模型</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 运行时设计：生命周期 / 并发模型 / 时序模型</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <p>本页是 REQ-RUNTIME-LIFE-1、REQ-RUNTIME-CONC-2、REQ-RUNTIME-TIME-3 的设计正文：库实例生命周期（SM-LIB-01）、执行体与并发拓扑（SM-WORKER-01）、锁层级与内存模型、截止时间预算与时序常量表。模块/接口总览见 <a href="./02-SYSTEM.html">02-SYSTEM.html</a>，流程状态机见 <a href="./03-PROCESS.html">03-PROCESS.html</a>，实体见 <a href="./04-DATA-MODEL.html">04-DATA-MODEL.html</a>。</p>
+
+    <section id="artifact-runtime-topology" data-artifact-type="runtime-topology">
+      <h2>运行时拓扑（单进程内）</h2>
+      <pre>调用方（客户端应用 / 网关 / 宿主进程）
+  │  同步 API：DecisionEngine::{decide, decide_many, feedback, calibrate, info, readiness, shutdown}
+  │  异步 API：AsyncDecisionEngine（async fn 包装；使用调用方 runtime；库不创建 runtime）
+  ▼
+DecisionEngine（Arc&lt;EngineInner&gt;，Clone + Send + Sync）
+  ├── Config（冻结，构造后只读）
+  ├── DeviceProbe 结果（选定设备 + 候选评分；只读）
+  ├── FeatureCache  [16 分片 RwLock&lt;LruCache&lt;String, Arc&lt;[f32]&gt;&gt;&gt;]   ── 分片锁
+  ├── HeadsCache    [16 分片 RwLock&lt;LruCache&lt;String, Arc&lt;DecisionHeads&gt;&gt;&gt;] ── 分片锁
+  ├── HeadsMap      RwLock&lt;HashMap&lt;String, Arc&lt;DecisionHeads&gt;&gt;&gt;          ── 短锁
+  ├── EncoderPool
+  │     ├── GPU 设备 worker：每设备 1 专属 OS 线程（独占 CUDA/ROCm/Metal/LevelZero 上下文）
+  │     │     ├── mpsc&lt;EncodeJob&gt;（有界，默认 1024）
+  │     │     ├── Coalescer：1ms 窗口 / 凑满 DECISION_ENCODE_BATCH 立即触发
+  │     │     └── 结果经 oneshot 拆回原请求
+  │     ├── CPU SIMD worker：N = DECISION_ENCODE_THREADS 线程池（有界队列同上）
+  │     └── Hash 编码：内联在调用线程（无队列、无 worker）
+  ├── Backend（Local | Http | Cascade{policy}）── 状态：RiskModel/Conformal/ledger（短锁/原子）
+  ├── Store 层
+  │     ├── FeedbackStore（JSONL 或 SQLite）── 每实例 Mutex（写串行）
+  │     ├── DecisionLog（JSONL + 可选 AES-GCM）── 每实例 Mutex
+  │     └── RetrainLocks ── 每问题 Mutex（同问题重训串行，不同问题并行）
+  ├── Stats（原子计数 + 少量 RwLock 快照）
+  └── IdempotencyCache（Mutex&lt;LruCache&gt;，24h/256）
+库不启动网络监听、不启动异步运行时、不创建独立进程（外部工具 ffmpeg/ffprobe 与外部 SystemOne HTTP 客户端除外）</pre>
+    </section>
+
+    <section id="sm-lib-01" data-state-machine="SM-LIB-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-LIB-01 库实例生命周期</h3>
+      <p>REQ-RUNTIME-LIFE-1：DecisionEngine::new(config) / from_env() 走完整生命周期；Drop 自动触发 shutdown；shutdown 幂等。失败态保留原因。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-LIB-01",
+        "initialState": "Created",
+        "states": ["Created", "Configured", "Probing", "Warming", "Ready", "ShuttingDown", "Shutdown", "Failed"],
+        "transitions": [
+          {"from": "Created", "event": "配置校验失败（枚举/范围/互斥/路径/密钥/模型缺失）", "to": "Failed", "error": "ConfigError（可操作提示，无回退）"},
+          {"from": "Created", "event": "配置校验通过", "to": "Configured"},
+          {"from": "Configured", "event": "开始设备探测（性能优先）", "to": "Probing"},
+          {"from": "Probing", "event": "选定设备（显式指定或评分最高）", "to": "Warming"},
+          {"from": "Probing", "event": "显式设备不可用/全部候选失败/内核编译失败", "to": "Failed"},
+          {"from": "Warming", "event": "warmup 完成（pack 加载/头初始化/编码器预热/审计日志可用）", "to": "Ready"},
+          {"from": "Warming", "event": "warmup 失败（pack 不可读/模型加载失败）", "to": "Failed"},
+          {"from": "Ready", "event": "shutdown()/Drop", "to": "ShuttingDown"},
+          {"from": "ShuttingDown", "event": "在途调用排空且存储刷新完成", "to": "Shutdown"},
+          {"from": "ShuttingDown", "event": "排空超时（默认 30s）", "to": "Shutdown", "note": "强制放弃未完成调用并释放资源"},
+          {"from": "Shutdown", "event": "任何后续调用", "to": "Shutdown", "error": "EngineShutdown（不重启）"}
+        ]
+      }
+      </script>
+      <table>
+        <tr><th>阶段</th><th>动作</th><th>失败处理</th></tr>
+        <tr><td>Configured</td><td>DecisionConfig 冻结（含 from_env 解析）；实例 ID/日志上下文生成</td><td>ConfigError 返回 Failed</td></tr>
+        <tr><td>Probing</td><td>按 DECISION_DEVICE_RANK 执行 ALGO-DEVICE-RANK；显式设备跳过排序</td><td>显式不可用/无可用后端 → Failed；auto 下候选失败记录跳过</td></tr>
+        <tr><td>Warming</td><td>加载 pack/头、初始化编码器（内核编译/权重上传）、打开存储、启动 worker</td><td>任一步失败 → Failed 并停止已启动 worker</td></tr>
+        <tr><td>Ready</td><td>对外提供 decide/decide_many/feedback/calibrate/info/readiness</td><td>—</td></tr>
+        <tr><td>ShuttingDown</td><td>拒绝新调用（EngineShutdown）；等在途调用；停止 worker 队列；flush+close 存储；释放设备上下文</td><td>超时强制完成</td></tr>
+        <tr><td>Shutdown</td><td>幂等返回；资源已释放</td><td>—</td></tr>
+      </table>
+    </section>
+
+    <section id="sm-worker-01" data-state-machine="SM-WORKER-01" data-updated-at="2026-12-30T00:00:00Z">
+      <h3>SM-WORKER-01 编码 worker 生命周期</h3>
+      <p>每个 GPU 设备一个专属线程；CPU 线程池 N 线程；Hash 无 worker。panic 捕获后 worker 继续。</p>
+      <script type="application/ld+json">
+      {
+        "@type": "StateMachine",
+        "name": "SM-WORKER-01",
+        "initialState": "Starting",
+        "states": ["Starting", "Idle", "Collecting", "Executing", "Draining", "Stopped"],
+        "transitions": [
+          {"from": "Starting", "event": "设备上下文/内核初始化成功", "to": "Idle"},
+          {"from": "Starting", "event": "初始化失败", "to": "Stopped", "note": "引擎进入 Failed"},
+          {"from": "Idle", "event": "收到首个 EncodeJob", "to": "Collecting"},
+          {"from": "Collecting", "event": "窗口 1ms 到期或凑满 DECISION_ENCODE_BATCH 或 shutdown", "to": "Executing"},
+          {"from": "Executing", "event": "批执行完成（成功或单 job 错误拆回）", "to": "Idle"},
+          {"from": "Executing", "event": "job panic（catch_unwind）", "to": "Idle", "note": "该 job 返回类型化内部错误，worker 存活"},
+          {"from": "Idle", "event": "shutdown 信号", "to": "Draining"},
+          {"from": "Collecting", "event": "shutdown 信号", "to": "Draining", "note": "已收集 job 全部完成或按排空超时丢弃"},
+          {"from": "Draining", "event": "队列空且批完成", "to": "Stopped"}
+        ]
+      }
+      </script>
+    </section>
+
+    <section id="artifact-concurrency-model" data-artifact-type="concurrency-model">
+      <h2>并发模型（REQ-RUNTIME-CONC-2）</h2>
+      <table>
+        <tr><th>执行体</th><th>数量</th><th>承载工作</th><th>入队方式</th><th>结果返回</th></tr>
+        <tr><td>调用线程</td><td>调用方决定</td><td>同步 API 入口；Hash 编码；头前向；结果组装；统计更新</td><td>直接调用</td><td>同步返回值</td></tr>
+        <tr><td>GPU 设备 worker</td><td>每设备 1 线程</td><td>编码（Transformer 图执行）、GPU 头（若配置）</td><td>有界 mpsc（默认 1024）+ coalescer</td><td>oneshot 通道</td></tr>
+        <tr><td>CPU SIMD worker 池</td><td>N = DECISION_ENCODE_THREADS（默认 min(4, cores)）</td><td>Transformer CPU 编码；CPU 头批量</td><td>有界队列 + coalescer</td><td>oneshot 通道</td></tr>
+        <tr><td>存储串行锁</td><td>每存储实例 1 把</td><td>JSONL/SQLite 写入、审计日志追加、compact</td><td>Mutex 获取（阻塞）</td><td>直接返回</td></tr>
+        <tr><td>重训问题锁</td><td>每问题 1 把</td><td>risk few-shot 拟合、benefit q 更新</td><td>按问题 Mutex</td><td>直接返回</td></tr>
+                <tr><td>外部调用（reqwest blocking）</td><td>调用线程/worker</td><td>SystemOne fallback、HF 下载</td><td>同步调用（超时预算）</td><td>直接返回</td></tr>
+      </table>
+      <h3>锁层级（固定全序，禁止反向）</h3>
+      <pre>Level 1: FeatureCache / HeadsCache 分片锁（RwLock，读多写少，持有时间 &lt; 1µs）
+Level 2: HeadsMap 短锁（RwLock，查找/插入 Arc）
+Level 3: 设备会话（worker 独占，无锁；调用方通过队列提交，不持任何锁等待）
+Level 4: 存储串行锁（Mutex；写 JSONL/SQLite；不在锁内做网络/模型前向）
+Level 5: 重训问题锁（Mutex；拟合在锁内，耗时计算可放锁外但须串行保证）</pre>
+      <ul>
+        <li>禁止在持 Level 1/2 锁时等待 Level 3；禁止在持任何锁时做前向/文件 IO/网络 IO；异步包装路径同样只用 sync 锁做短临界区，不跨调用等待持锁。</li>
+        <li>缓存读：获取分片读锁 → 命中克隆 Arc → 立即释放；未命中释放后进入编码队列；写回时再次短锁插入。</li>
+        <li>头解析：HeadsMap 读锁查找 → 命中返回 Arc；未命中释放锁后加载 pack，再写锁插入（重复加载由后续检查去重）。</li>
+        <li>统计：AtomicU64 计数；快照读取时短暂聚合；允许并发近似（不要求严格线性化）。</li>
+        <li>取消：调用方 drop future/超时 → 标记取消；若 job 未发射则从队列移除；已发射内核不中断，结果丢弃（不写缓存、不计成功统计）。</li>
+        <li>panic 隔离：worker 与调用入口使用 catch_unwind；共享状态通过 Arc/RwLock 访问，无中毒（parking_lot）；panic 转为 GscDecisionError::Internal 并计入指标。</li>
+        <li>背压：队列满时同步 API 阻塞等待容量，异步 API await；不丢请求、不 panic；shutdown 时队列排空或超时丢弃并返回 EngineShutdown。</li>
+      </ul>
+    </section>
+
+    <section id="artifact-timing-model" data-artifact-type="timing-model">
+      <h2>时序模型（REQ-RUNTIME-TIME-3）</h2>
+      <h3>时钟</h3>
+      <table>
+        <tr><th>用途</th><th>时钟</th><th>说明</th></tr>
+        <tr><td>延迟、预算、超时、coalesce 窗口、退避</td><td>单调时钟 Instant</td><td>墙钟跳变不影响；usage.latency_ms 用单调差</td></tr>
+        <tr><td>ts / created_at / updated_at / TTL / 幂等过期 / decision_id 时间部分</td><td>UTC SystemTime</td><td>格式 YYYY-MM-DDTHH:MM:SSZ；TTL 判断用墙钟（允许系统时间校准带来的边界偏差）</td></tr>
+      </table>
+      <h3>请求级截止时间预算传播</h3>
+      <pre>调用开始（可选 deadline：policy.latency_ms 或调用方给定）
+  ├── 参数校验：不计预算（本地微秒级）
+  ├── 特征缓存查询：命中直接继续
+  ├── 编码等待：wait ≤ min(剩余预算, coalesce 窗口 1ms)；提交后等待 worker 结果受剩余预算约束
+  ├── 媒体编码（ffmpeg/图像）：受剩余预算与 DECISION_VIDEO_TIMEOUT
+  ├── 头前向/策略：本地；无额外预算
+  ├── 外部 fallback：budget = min(剩余预算, DECISION_BACKEND_TIMEOUT 60s)
+  │     └── 每次尝试：timeout = min(剩余, 连接超时 10s + 传输)，退避 0.2s 不超剩余
+  ├── 审计日志追加：受 shutdown 排空保护；写失败仅告警不阻塞响应
+  └── 返回结果：若剩余预算 ≤0 且策略要求，返回类型化超时错误（不返回半结果）</pre>
+      <h3>固定时序常量表（默认值）</h3>
+      <table>
+        <tr><th>项</th><th>默认</th><th>配置</th><th>REQ</th></tr>
+        <tr><td>启动到 ready</td><td>≤3s（不含下载）</td><td>—</td><td>TIMING-CORE-BASELINE</td></tr>
+        <tr><td>设备探测预算</td><td>≤2s（超时按已测候选排序）</td><td>DECISION_DEVICE_PROBE_BUDGET_MS</td><td>REQ-GPU-DEVICE-1</td></tr>
+        <tr><td>coalesce 窗口</td><td>1ms</td><td>DECISION_ENCODE_COALESCE_WINDOW_US</td><td>REQ-PERF-BATCH-1</td></tr>
+        <tr><td>编码队列容量</td><td>1024</td><td>DECISION_ENCODE_QUEUE_CAPACITY</td><td>REQ-RUNTIME-CONC-2</td></tr>
+        <tr><td>外部后端总预算 / 连接 / 退避 / ready 探测</td><td>60s / 10s / 0.2s / 1s</td><td>DECISION_BACKEND_TIMEOUT / _RETRIES</td><td>REQ-CASCADE-HTTP-3</td></tr>
+        <tr><td>shutdown 排空</td><td>30s</td><td>DECISION_SHUTDOWN_TIMEOUT_SECONDS</td><td>REQ-RUNTIME-LIFE-1</td></tr>
+        <tr><td>幂等缓存</td><td>24h / 256 条</td><td>—</td><td>REQ-RISK-FEWSHOT-4</td></tr>
+        <tr><td>审计 TTL</td><td>168h</td><td>DECISION_DECISION_LOG_TTL_HOURS</td><td>REQ-STORE-AUDIT-3</td></tr>
+      </table>
+      <h3>顺序保证</h3>
+      <ul>
+        <li>单次调用内：参数校验 → 执行 → 审计日志尝试（失败仅告警）→ 返回结果。</li>
+        <li>coalesce 批内：按提交顺序 FIFO 进入执行，结果按请求拆回；同一请求的 prompt 去重保序。</li>
+                <li>反馈写入：到达顺序串行追加；同问题重训串行（问题锁），不同问题并行。</li>
+        <li>审计删除/读取：同 decision_id 的 DELETE 与 GET/反馈解析线性化（删除后不可读，后续反馈 404）。</li>
+        <li>缓存：写回顺序不影响正确性（同 prompt 同结果）；容量淘汰允许并发近似。</li>
+      </ul>
+    </section>
+
+    <section id="artifact-lifecycle-api" data-artifact-type="lifecycle-api">
+      <h2>生命周期 API 契约（REQ-RUNTIME-LIFE-1 / REQ-LIB-EMBED-1）</h2>
+      <pre>pub struct DecisionEngine { inner: Arc&lt;EngineInner&gt; }   // Clone + Send + Sync
+impl DecisionEngine {
+    pub fn new(config: DecisionConfig) -> Result&lt;Self, GscDecisionError&gt;;      // 完整构造（含 probe+warmup）
+    pub fn from_env() -> Result&lt;Self, GscDecisionError&gt;;
+    pub fn decide(&amp;self, req: DecisionRequest) -&gt; Result&lt;DecisionResponse, GscDecisionError&gt;;
+    pub fn decide_many(&amp;self, req: DecideManyRequest) -&gt; Result&lt;..., GscDecisionError&gt;;
+    pub fn feedback(&amp;self, req: FeedbackRequest) -&gt; Result&lt;FeedbackResponse, GscDecisionError&gt;;
+    pub fn calibrate(&amp;self, ...) -&gt; Result&lt;..., GscDecisionError&gt;;
+    pub fn info(&amp;self) -&gt; EngineInfo;
+    pub fn readiness(&amp;self) -&gt; Readiness;
+    pub fn shutdown(&amp;self) -&gt; Result&lt;(), GscDecisionError&gt;;                     // 幂等
+}
+impl Drop for DecisionEngine { /* 触发 shutdown 兜底，不 panic */ }
+// 异步形态：AsyncDecisionEngine 为 async fn 包装（不创建 runtime，不依赖 tokio）</pre>
+      <ul>
+        <li>状态错误：Ready 之前 decide → <code>EngineNotReady</code>；ShuttingDown/Shutdown → <code>EngineShutdown</code>；Failed 保留 <code>failure_reason</code>。</li>
+        <li>shutdown 幂等；并发 shutdown 由内部原子状态机保证只执行一次排空；Drop 调用 shutdown（阻塞至排空或超时）。</li>
+        <li>多实例：每个实例独立 FeatureCache/HeadsCache/EncoderPool/Store/Stats；共享的只有进程级只读数据（如 CPU 特性探测结果）。</li>
+      </ul>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：14-RUNTIME.html</address>
+  </footer>
+</body>
+</html>

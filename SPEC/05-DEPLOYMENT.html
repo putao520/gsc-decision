@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="05-DEPLOYMENT">
+  <meta name="spec-category" content="4+1-physical">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 物理视图：部署架构">
+  <title>gsc-decision — 物理视图：部署架构</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"05-DEPLOYMENT", "dependencies":["02-SYSTEM"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 物理视图：部署架构</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 物理视图：部署架构</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <section id="artifact-deploy-topology" data-artifact-type="deployment-topology">
+      <h2>部署拓扑</h2>
+      <pre>唯一交付形态：内嵌库（调用方 Rust 进程 link gsc-decision-core 与按需编码器后端 crate）
+gsc-decision-core（默认 features: hash + cpu-simd + store）
+├── DecisionEngine / AsyncDecisionEngine（进程内，无端口、无独立进程）
+├── 可选 feature: cuda(cudarc+cuTile) | hip(hiprc) | intel(level-zero) | mlx(mlx-rs) | vision | sqlite
+├── 训练/校准/评估库函数（train 模块）与 pack/risk/conformal/store/media 模块
+└── 共享进程地址空间：零序列化开销；多实例隔离（各自 pack/后端/策略/缓存/存储）
+外部：ffmpeg/ffprobe（视频抽帧，可选）；外部 SystemOne HTTP（reqwest，http/cascade fallback）；HF Hub 下载（模型/pack）
+无 Python 运行时；编码器后端在进程内独占 worker（CUDA/Metal 会话不并发）；库不启动网络监听或子进程（除 ffmpeg/ffprobe）</pre>
+    </section>
+    <section id="artifact-binary-matrix" data-artifact-type="binary-matrix">
+      <h2>crate 与 feature 矩阵</h2>
+      <table>
+        <tr><th>crate</th><th>feature</th><th>内容</th><th>平台</th></tr>
+        <tr><td>gsc-decision-core</td><td>默认 features = ["hash","cpu-simd","store"]</td><td>DecisionEngine/AsyncDecisionEngine、schema、question、encoder、heads、pack、risk、conformal、backend、store、media、service、train、自研 CPU SIMD 内核（KernelBackend trait + 算子）</td><td>全平台</td></tr>
+        <tr><td>gsc-decision-core</td><td>可选 features：sqlite | vision | http-client | hf-download（均非默认）</td><td>sqlite：rusqlite WAL 反馈存储；vision：image 解码与 ClipVisionEncoder；http-client：外部 SystemOne 出站 reqwest 客户端（默认关闭以保持默认依赖树不含 axum/hyper/tokio，启用后提供 http/cascade 外部后端）；hf-download：ureq 同步下载 HF 模型目录（默认关闭，本地目录路径与本地 HF 缓存始终可用）</td><td>全平台（http-client/ureq 仅出站客户端，库自身无监听端口）</td></tr>
+        <tr><td>gsc-decision-encoder-cuda</td><td>可选后端 crate（feature cuda）</td><td>CUDA 内核后端：cudarc 0.19（dynamic-loading/NVRTC/cuBLASLt）+ cutile 0.5.x（Tensor Core tile 内核）</td><td>Linux/Windows + NVIDIA GPU（SM80+，CUDA 13.3+）</td></tr>
+        <tr><td>gsc-decision-encoder-intel</td><td>可选后端 crate（feature intel）</td><td>oxicuda-levelzero 0.5 Intel Level Zero 后端（SPIR-V 内核/XMX；libloading）</td><td>Linux/Windows + Intel Arc/Xe</td></tr>
+        <tr><td>gsc-decision-encoder-hip</td><td>可选后端 crate（feature hip）</td><td>ROCm/HIP 后端：hiprc 0.3（dynamic-loading/hiprtc/hipBLASLt，rocm-* ABI 特性）+ 自研 HIP 内核</td><td>Linux + AMD GPU（ROCm 6.4–10.2）</td></tr>
+        <tr><td>gsc-decision-encoder-mlx</td><td>可选后端 crate（feature mlx）</td><td>MLX 后端：mlx-rs 0.34（Metal/统一内存）</td><td>macOS aarch64</td></tr>
+      </table>
+      <p>feature 选择规则：库调用方按需启用最小 feature；请求未编译的后端（如未启用 <code>mlx</code> feature 却设 <code>DECISION_ENCODER_BACKEND=mlx</code>）为构造错误，提示可用的已编译后端（REQ-ENC-BACKENDS-4-AC02）。库形态默认不启用任何 GPU 后端，调用方按平台启用 feature。纯库交付：不提供二进制/HTTP/MCP/CLI 面。</p>
+    </section>
+    <section id="artifact-container" data-artifact-type="library-packaging">
+      <h2>库分发与目录布局</h2>
+      <ul>
+        <li><strong>分发</strong>：crates.io / path 依赖 / vendored 源码；调用方应用自行打包（DMG/MSI/AppImage/deb 等）；库不提供 systemd 单元或 Docker 镜像。</li>
+        <li><strong>调用方状态目录</strong>：<code>checkpoints/</code>（pack）、<code>data/</code>（feedback/audit/device_rank）、<code>.cache/</code>（DECISION_PACK_CACHE / HF_HOME）由调用方按 <code>DECISION_*</code> 配置指定；库不假定安装目录。</li>
+        <li><strong>外部工具</strong>：ffmpeg/ffprobe 由调用方环境提供（视频输入必需，≥4.4）。</li>
+      </ul>
+    </section>
+    <section id="artifact-runtime-requirements" data-artifact-type="runtime-requirements">
+      <h2>运行时依赖与版本</h2>
+      <table>
+        <tr><th>依赖</th><th>要求</th><th>说明</th></tr>
+        <tr><td>OS</td><td>Linux x86_64/aarch64、macOS aarch64（MLX）/x86_64（CPU）、Windows x86_64（cuda/hip/intel/cpu）</td><td>Rust stable 1.89+（cutile 需 1.89；mlx-rs 需 1.88；cuda-oxide 可选轨需 pinned 1.99.1）</td></tr>
+        <tr><td>ffmpeg / ffprobe</td><td>≥4.4（DECISION_VIDEO=auto 探测，on 强制）</td><td>视频输入必需；文本/图像不需要</td></tr>
+        <tr><td>CUDA 驱动 / 库</td><td>CUDA 13.3+（cuTile 推荐 13.5）；cudarc dynamic-loading 运行期 dlopen；SM80+；NVRTC</td><td>仅 cuda 后端</td></tr>
+        <tr><td>Intel Level Zero</td><td>libze_loader（Linux/Windows）；oxicuda-levelzero 0.5 libloading</td><td>仅 intel 后端</td></tr>
+        <tr><td>ROCm / HIP 运行时</td><td>ROCm 6.4–10.2（hiprc rocm-* ABI 特性匹配）；hiprc dynamic-loading 运行期 dlopen；hiprtc/hipBLASLt；AMD GPU（CDNA3/4、RDNA3/4 等）</td><td>仅 hip 后端</td></tr>
+        <tr><td>Apple Metal</td><td>macOS 26+ SDK（部分 mlx kernel）；Xcode 或 prebuilt MLX（MLX 0.32.x）</td><td>仅 mlx 后端</td></tr>
+        <tr><td>网络</td><td>仅 DECISION_PACK_REPO / DECISION_MODEL_ID 下载与外部 SystemOne 调用</td><td>离线部署可预置缓存</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：05-DEPLOYMENT.html</address>
+  </footer>
+</body>
+</html>

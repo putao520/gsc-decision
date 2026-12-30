@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="06-SECURITY">
+  <meta name="spec-category" content="security">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <link href="05-DEPLOYMENT.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 安全设计">
+  <title>gsc-decision — 安全设计</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"06-SECURITY", "dependencies":["02-SYSTEM","05-DEPLOYMENT"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 安全设计</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 安全设计</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <section id="artifact-trust-boundaries" data-artifact-type="trust-boundaries">
+      <h2>信任边界</h2>
+      <pre>不可信输入 ──▶ [媒体路径 / pack 与 manifest / 反馈记录 / 外部 SystemOne 响应 / 模型目录与 tokenizer]
+                     │ 边界 1：调用方进程（库 API 调用方为信任边界；无网络监听面）
+                     │ 边界 2：文件系统（媒体 root allow-list；密钥文件 0600；pack 路径不逃逸；symlink 拒绝）
+                     │ 边界 3：外部网络（仅显式 URL；超时预算；错误不含 state）
+                     ▼
+               [gsc-decision-core 库：state 不落日志/错误；审计 state 仅 opt-in + AES-256-GCM]
+                     │
+                     ▼
+               本地文件（反馈 JSONL/SQLite、审计 JSONL、pack 缓存、索引）与外部 SystemOne</pre>
+    </section>
+    <section id="artifact-privacy-controls" data-artifact-type="privacy-controls">
+      <h2>隐私不变量与实施点</h2>
+      <table>
+        <tr><th>不变量</th><th>实施点</th><th>REQ</th></tr>
+        <tr><td>state/images/videos/feedback 体不进任何日志、错误消息、诊断输出、外部错误消息</td><td>日志字段白名单；错误结构体仅含 code/message（message 不含 state）；诊断标签枚举化</td><td>REQ-SEC-PRIVACY-2</td></tr>
+        <tr><td>审计日志 state 默认不写；opt-in 且有 key 时只写 AES-256-GCM 密文；AAD 绑定 decision_id</td><td>DecisionLog::record；AuditCipher（key_id=sha256(key)[:8]，nonce 12B 每记录新鲜）</td><td>REQ-STORE-AUDIT-3</td></tr>
+        <tr><td>密钥文件必须普通文件且 mode&amp;0o077==0；日志/索引/反馈文件权限收紧</td><td>启动校验；0600/0700 创建；SQLite chmod</td><td>REQ-SEC-FILES-4</td></tr>
+        <tr><td>媒体引用必须落在 DECISION_MEDIA_ROOT 内；拒绝 symlink/逃逸/非普通文件/超字节/超像素</td><td>路径解析在打开前完成；O_EXCL 0600 临时文件；ffmpeg stderr 不转发</td><td>REQ-MEDIA-VALIDATION-1, REQ-MEDIA-VIDEO-2</td></tr>
+        <tr><td>外部后端错误不泄露 state；4xx 不重试；超时预算覆盖重试</td><td>HttpSystemOneBackend 错误映射；reqwest 超时预算</td><td>REQ-CASCADE-HTTP-3</td></tr>
+                <tr><td>pack manifest sha256 与 Ed25519 验签；路径不逃逸 packs/&lt;name&gt;/；REQUIRE_SIGNATURE=1 拒绝未签名</td><td>verify_manifest；canonical JSON（sort_keys, 紧凑分隔符, UTF-8）</td><td>REQ-PACK-SIGN-3</td></tr>
+      </table>
+    </section>
+    <section id="artifact-auth" data-artifact-type="auth">
+      <h2>信任边界与鉴权</h2>
+      <ul>
+        <li>库不启动网络监听、无内置 HTTP/MCP 服务；调用方进程边界即信任边界（需要鉴权/限流由宿主应用提供）。</li>
+        <li>出站网络仅限显式配置的 <code>DECISION_BACKEND_URL</code> / <code>DECISION_CASCADE_FALLBACK_URL</code> 与 HF Hub 下载；超时预算覆盖重试。</li>
+        <li>审计日志按 decision_id 的删除/读取线性化；删除后不可读。</li>
+      </ul>
+    </section>
+    <section id="artifact-file-security" data-artifact-type="file-security">
+      <h2>文件与路径安全</h2>
+      <ul>
+        <li>密钥文件：普通文件、mode&amp;0o077==0，否则启动错误；每行一个密钥（32 字节 hex/base64），首行当前密钥其余旧密钥，# 注释。</li>
+        <li>审计日志：文件 0600、目录 0700；追加失败仅告警不破坏响应；compact 原子重写（tmp+fsync+rename）。</li>
+        <li>heads 索引：目录 0700/文件 0600；flock 1s 超时；索引目录不得等于 checkpoint 根。</li>
+        <li>pack 缓存：拒绝 symlink 目录的破坏性操作；manifest 路径不得逃逸。</li>
+        <li>媒体临时文件：O_EXCL 0600，位于临时目录并清理。</li>
+      </ul>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：06-SECURITY.html</address>
+  </footer>
+</body>
+</html>

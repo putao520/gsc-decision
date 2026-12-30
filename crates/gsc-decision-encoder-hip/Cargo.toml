@@ -1,0 +1,24 @@
+[package]
+name = "gsc-decision-encoder-hip"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = ["hip"]
+# ROCm/HIP 后端总开关（REQ-ENC-BACKENDS-4-AC07、REQ-KERNEL-STACK-5-AC06）。
+hip = []
+
+[dependencies]
+gsc-decision-core = { path = "../gsc-decision-core" }
+# hiprc 0.3：显式启用 dynamic-loading（运行期 dlopen HIP/hiprtc/hipBLASLt），
+# 不启用 fallback-dynamic-loading（后者仅在未选 linking mode 时合成 dynamic-loading）。
+hiprc = { version = "0.3", default-features = false, features = ["hip", "hiprtc", "hipblaslt", "dynamic-loading"] }
+half = "2"
+thiserror = "2"
+serde_json = "1"
+parking_lot = "0.12"
+safetensors = "0.6"
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }

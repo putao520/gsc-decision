@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/gsc-decision-core",
+    "crates/gsc-decision-encoder-cuda",
+    "crates/gsc-decision-encoder-hip",
+    "crates/gsc-decision-encoder-intel",
+    "crates/gsc-decision-encoder-mlx",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+indexmap = { version = "2", features = ["serde"] }
+thiserror = "2"
+sha2 = "0.10"
+blake2 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+subtle = "2"
+rand = "0.8"
+rand_chacha = "0.3"
+parking_lot = "0.12"
+lru = "0.12"
+uuid = { version = "1", features = ["v4"] }
+chrono = "0.4"
+statrs = "0.18"
+ed25519-dalek = { version = "2", features = ["pem", "pkcs8", "rand_core", "zeroize"] }
+aes-gcm = "0.10"
+rusqlite = { version = "0.32", features = ["bundled"] }
+fs2 = "0.4"
+libc = "0.2"
+half = "2"
+flate2 = "1"
+byteorder = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "blocking", "rustls-tls"] }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+criterion = "0.5"
+pytorch-reader = "=0.23.0-pre.4"
+safetensors = "0.6"

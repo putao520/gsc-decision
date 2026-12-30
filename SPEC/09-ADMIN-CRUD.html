@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="09-ADMIN-CRUD">
+  <meta name="spec-category" content="admin-crud">
+  <link href="02-SYSTEM.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — Admin CRUD 映射">
+  <title>gsc-decision — Admin CRUD 映射</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"09-ADMIN-CRUD", "dependencies":["02-SYSTEM"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — Admin CRUD 映射</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — Admin CRUD 映射</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <section id="artifact-admin-scope" data-artifact-type="admin-scope">
+      <h2>管理面范围</h2>
+      <p>本项目是可内嵌 Rust 决策引擎库：无 Web 管理后台、无 HTTP 管理端点、无 CLI；管理动作（pack 解析/校验、反馈统计、训练/校准、审计日志删除）均为库函数，契约见 REQ-PACK-*、REQ-TRAIN-*、REQ-STORE-*。</p>
+    </section>
+    <section id="artifact-admin-mapping" data-artifact-type="admin-crud-mapping">
+      <h2>管理动作 → 库函数映射</h2>
+      <table>
+        <tr><th>对象</th><th>动作</th><th>入口</th><th>REQ</th></tr>
+        <tr><td>Pack</td><td>解析/校验 manifest/签名</td><td>pack 模块（resolve/verify_manifest/load）</td><td>REQ-PACK-SIGN-3, REQ-PACK-RESOLVE-2</td></tr>
+        <tr><td>Pack</td><td>从 10–50 样本训练新 pack</td><td>train::heads / train::calibrate</td><td>REQ-TRAIN-HEADS-1, REQ-TRAIN-CALIB-2</td></tr>
+        <tr><td>Feedback</td><td>查看统计</td><td>DecisionEngine 反馈统计 / stats 快照</td><td>REQ-STORE-STATS-4</td></tr>
+        <tr><td>Decision audit</td><td>按 id 删除/读取</td><td>DecisionLog::delete / get</td><td>REQ-STORE-AUDIT-3</td></tr>
+        <tr><td>风险/证书</td><td>拟合与校验</td><td>train::risk_conf / conformal</td><td>REQ-TRAIN-RISKCONF-3</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：09-ADMIN-CRUD.html</address>
+  </footer>
+</body>
+</html>

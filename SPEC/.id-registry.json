@@ -1,0 +1,1116 @@
+{
+  "version": 1,
+  "types": {
+    "API": {
+      "domains": {}
+    },
+    "BUG": {
+      "domains": {}
+    },
+    "CF": {
+      "domains": {}
+    },
+    "DEC": {
+      "domains": {
+        "ARCH": {
+          "nextN": 14,
+          "allocated": [
+            1,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            10,
+            11,
+            12,
+            13
+          ],
+          "deleted": [
+            2,
+            9
+          ]
+        }
+      }
+    },
+    "DF": {
+      "domains": {}
+    },
+    "IF": {
+      "domains": {
+        "BACKEND": {
+          "nextN": 6,
+          "allocated": [
+            5
+          ],
+          "deleted": []
+        },
+        "CONFORMAL": {
+          "nextN": 9,
+          "allocated": [
+            8
+          ],
+          "deleted": []
+        },
+        "ENCODER": {
+          "nextN": 7,
+          "allocated": [
+            6
+          ],
+          "deleted": []
+        },
+        "ENGINE": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "EXPLAIN": {
+          "nextN": 19,
+          "allocated": [
+            18
+          ],
+          "deleted": []
+        },
+        "MEDIA": {
+          "nextN": 16,
+          "allocated": [
+            15
+          ],
+          "deleted": []
+        },
+        "PACK": {
+          "nextN": 11,
+          "allocated": [
+            10
+          ],
+          "deleted": []
+        },
+        "POLICY": {
+          "nextN": 15,
+          "allocated": [
+            14
+          ],
+          "deleted": []
+        },
+        "RISK": {
+          "nextN": 8,
+          "allocated": [
+            7
+          ],
+          "deleted": []
+        },
+        "ROUTER": {
+          "nextN": 18,
+          "allocated": [
+            17
+          ],
+          "deleted": []
+        },
+        "STORE": {
+          "nextN": 10,
+          "allocated": [
+            9
+          ],
+          "deleted": []
+        },
+        "SYSTEMONE": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "USAGE": {
+          "nextN": 17,
+          "allocated": [
+            16
+          ],
+          "deleted": []
+        }
+      }
+    },
+    "MOD": {
+      "domains": {
+        "BACKEND": {
+          "nextN": 10,
+          "allocated": [
+            9
+          ],
+          "deleted": []
+        },
+        "CONFORMAL": {
+          "nextN": 9,
+          "allocated": [
+            8
+          ],
+          "deleted": []
+        },
+        "ENCODER": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "HEADS": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "MEDIA": {
+          "nextN": 12,
+          "allocated": [
+            11
+          ],
+          "deleted": []
+        },
+        "PACK": {
+          "nextN": 6,
+          "allocated": [
+            5
+          ],
+          "deleted": []
+        },
+        "QUESTION": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "RISK": {
+          "nextN": 8,
+          "allocated": [
+            7
+          ],
+          "deleted": []
+        },
+        "SCHEMA": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "SERVICE": {
+          "nextN": 7,
+          "allocated": [
+            6
+          ],
+          "deleted": []
+        },
+        "STORE": {
+          "nextN": 11,
+          "allocated": [
+            10
+          ],
+          "deleted": []
+        }
+      }
+    },
+    "REQ": {
+      "domains": {
+        "BENEFIT-EXPLORE": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "BENEFIT-FEEDBACK": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "BENEFIT-POLICY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CASCADE-BACKENDS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CASCADE-HTTP": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "CASCADE-POLICY": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "CASCADE-USAGE": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "COMPAT-ERRORS": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "COMPAT-GOLDEN": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "COMPAT-PACK": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "CONF-CASCADE": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "CONF-CERT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "ENC-BACKENDS": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "ENC-CACHE": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "ENC-HASH": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "ENC-TEXT": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "EXPLAIN-PAYLOAD": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "GPU-DEVICE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "GPU-PRECISION": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "HEAD-CKPT": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "HEAD-LINEAR": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "HEAD-OPTION": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "KERNEL-STACK": {
+          "nextN": 6,
+          "allocated": [
+            5
+          ],
+          "deleted": []
+        },
+        "LIB-EMBED": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "MEDIA-FUSION": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "MEDIA-VALIDATION": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "MEDIA-VIDEO": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "PACK-INDEX": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "PACK-LAYOUT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "PACK-RESOLVE": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "PACK-SIGN": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "PERF-BATCH": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "PERF-BENCH": {
+          "nextN": 6,
+          "allocated": [
+            5
+          ],
+          "deleted": []
+        },
+        "PERF-CONCURRENCY": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "PERF-HEADS": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "POLICY-ABSTAIN": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "POLICY-FIELDS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "RISK-FEATURES": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "RISK-FEWSHOT": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "RISK-GATE": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "RISK-MODEL": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "ROUTER-MODES": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "RUNTIME-CONC": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "RUNTIME-LIFE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "RUNTIME-TIME": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "SCHEMA-TYPES": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "SCHEMA-VERSION": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "SEC-FILES": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "SEC-LIMITS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "SEC-PRIVACY": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "STORE-AUDIT": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "STORE-FEEDBACK": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "STORE-SQLITE": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "STORE-STATS": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "TRAIN-CALIB": {
+          "nextN": 3,
+          "allocated": [
+            2
+          ],
+          "deleted": []
+        },
+        "TRAIN-HEADS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "TRAIN-METRICS": {
+          "nextN": 5,
+          "allocated": [
+            4
+          ],
+          "deleted": []
+        },
+        "TRAIN-RISKCONF": {
+          "nextN": 4,
+          "allocated": [
+            3
+          ],
+          "deleted": []
+        },
+        "LIB-ERR": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        }
+      }
+    },
+    "TEST": {
+      "domains": {
+        "BACKEND-DISPATCH": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "BACKEND-PARITY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-CASCADE-HTTP": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-CLI": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-ERRORS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-FEEDBACK": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-HTTP": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-JOBS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-MCP": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-OBS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-POLICY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "CONTRACT-SYSTEMONE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "DEPLOY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "GOLDEN-PACK": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "GOLDEN-PARITY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "GOLDEN-SDK": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "KERNEL-STACK": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "LIB-EMBED": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "PERF-BENCH": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "PERF-LOAD": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "PLATFORM-MATRIX": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "RUNTIME": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "SECURITY-PRIVACY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "TRAIN": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-AUDIT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-BENEFIT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-CACHE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-CASCADE-POLICY": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-CASCADE-USAGE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-CONFORMAL": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-EXPLAIN": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-HASH": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-HEAD-CKPT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-HEAD-LINEAR": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-HEAD-OPTION": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-MEDIA": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-MEDIA-FUSION": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-PACK-INDEX": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-PACK-LAYOUT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-PACK-RESOLVE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-PACK-SIGN": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-POOL-PROJ": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-PROMPT-SIG": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-RISK-FEATURES": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-RISK-FEWSHOT": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-RISK-GATE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-RISK-IRLS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-ROUTER": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-SCHEMA": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-STATS": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-STORE-JSONL": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-STORE-SQLITE": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-VERSION": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        },
+        "UNIT-VIDEO": {
+          "nextN": 2,
+          "allocated": [
+            1
+          ],
+          "deleted": []
+        }
+      }
+    }
+  },
+  "nonNumericIdentifiers": {
+    "DF": [
+      "DF-AUDIT-LOG",
+      "DF-CASCADE-ESCALATION",
+      "DF-FEATURE-CACHE",
+      "DF-FEATURES-HEADS",
+      "DF-FEEDBACK-BENEFIT",
+      "DF-FEEDBACK-RISK",
+      "DF-MEDIA-FUSION",
+      "DF-PACK-LOAD",
+      "DF-POLICY-USAGE",
+      "DF-PROMPT-FEATURES",
+      "DF-QUESTION-PROMPT",
+      "DF-REQUEST-VALIDATE"
+    ],
+    "SM": [
+      "SM-CASCADE-01",
+      "SM-DECIDE-01",
+      "SM-FEEDBACK-01",
+      "SM-JOB-01",
+      "SM-LIB-01",
+      "SM-MCP-01",
+      "SM-REQUEST-01",
+      "SM-SERVICE-01",
+      "SM-WORKER-01"
+    ],
+    "TIMING": [
+      "TIMING-CORE-BASELINE",
+      "TIMING-DEVICE-PROBE",
+      "TIMING-ENCODE-COALESCE",
+      "TIMING-HTTP-READ",
+      "TIMING-HTTP-SHUTDOWN",
+      "TIMING-REMOTE-BUDGET"
+    ],
+    "ALGO": [
+      "ALGO-AUDIT-AESGCM",
+      "ALGO-BACKEND-DISPATCH",
+      "ALGO-BENEFIT-POLICY",
+      "ALGO-CONFORMAL-SELECT",
+      "ALGO-COSINE-NEIGHBORS",
+      "ALGO-DECISION-FEATURES",
+      "ALGO-DEVICE-RANK",
+      "ALGO-ECE-DRIFT",
+      "ALGO-ENCODE-COALESCE",
+      "ALGO-HASH-ENCODE",
+      "ALGO-IRLS",
+      "ALGO-KERNEL-GEMM-ATTN",
+      "ALGO-MODEL-GRAPH",
+      "ALGO-OPTION-SCORING",
+      "ALGO-POOL-PROJECT",
+      "ALGO-PROMPT-BUILD",
+      "ALGO-RISK-GATE",
+      "ALGO-SIGNATURE",
+      "ALGO-SOFTMAX-TEMP"
+    ],
+    "ENTITY": [
+      "ENT-AUDIT-ENTRY",
+      "ENT-BATCH-JOB",
+      "ENT-CAPABILITY",
+      "ENT-CHOICE-RESULT",
+      "ENT-CONFIG",
+      "ENT-CONFORMAL-CERTIFICATE",
+      "ENT-DECISION-FEATURES",
+      "ENT-DECISION-REQUEST",
+      "ENT-DECISION-RESPONSE",
+      "ENT-EXPLANATION",
+      "ENT-FEEDBACK-RECORD",
+      "ENT-HEAD-CHECKPOINT",
+      "ENT-HEADS-INDEX-ENTRY",
+      "ENT-MEDIA-KWARGS",
+      "ENT-NOUL-RESULT",
+      "ENT-PACK-ENTRY",
+      "ENT-PACK-MANIFEST",
+      "ENT-PACK-METADATA",
+      "ENT-POLICY",
+      "ENT-QUESTION-SPEC",
+      "ENT-RISK-MODEL",
+      "ENT-SCORE-RESULT",
+      "ENT-STATS-SNAPSHOT",
+      "ENT-USAGE"
+    ],
+    "PIPELINE": [
+      "PIPE-CASCADE",
+      "PIPE-DECIDE",
+      "PIPE-ENCODE",
+      "PIPE-FEEDBACK",
+      "PIPE-PACK"
+    ],
+    "INTEGRATION": [
+      "INT-FFMPEG",
+      "INT-HF",
+      "INT-SYSTEMONE"
+    ],
+    "DOMAIN_MODEL": [
+      "DM-CASCADE-02",
+      "DM-CORE-01",
+      "DM-PACK-03",
+      "DM-STORE-04"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-spec-root>
+<head>
+  <meta charset="utf-8">
+  <meta name="spec-file" content="13-UX-DESIGN">
+  <meta name="spec-category" content="ux-design">
+  <link href="08-PAGES.html" rel="spec:depends">
+  <meta name="spec-title" content="gsc-decision — 开发者体验（无前端）">
+  <title>gsc-decision — 开发者体验（无前端）</title>
+  <script type="application/ld+json">
+  { "@context":"https://spec.gsc.local/v1", "@type":"SpecDocument", "id":"13-UX-DESIGN", "dependencies":["08-PAGES"], "children":[] }
+  </script>
+</head>
+<body>
+  <header data-spec-header>
+    <h1>gsc-decision — 开发者体验（无前端）</h1>
+    <nav data-spec-breadcrumb>
+      <a href="./00-INDEX.html">SPEC</a> &gt; <span>gsc-decision — 开发者体验（无前端）</span>
+    </nav>
+  </header>
+  <main data-spec-content>
+    <section id="artifact-ux-scope" data-artifact-type="ux-scope">
+      <h2>体验范围</h2>
+      <p>本项目是可内嵌 Rust 决策引擎库，无独立前端产品与页面；开发者体验由类型化 API、错误消息、info()/readiness() 与文档承载。</p>
+    </section>
+    <section id="artifact-lib-ux" data-artifact-type="developer-experience">
+      <h2>库 API 与错误消息体验</h2>
+      <ul>
+        <li>配置错误消息包含变量名、非法值与可接受值/范围（PRD-DEC-D04）。</li>
+        <li>readiness() 给出 ready/reasons 与引擎细节，info() 回显生效配置与设备评分（REQ-RUNTIME-LIFE-1）。</li>
+        <li>类型化错误 <code>GscDecisionError</code>：code 稳定、message 可操作且不含 state/媒体内容（REQ-LIB-ERR-1, REQ-SEC-PRIVACY-2）。</li>
+        <li>库 API 带 rustdoc 与 doctest 示例；错误枚举可穷举匹配。</li>
+      </ul>
+    </section>
+  </main>
+  <footer data-spec-footer>
+    <address data-spec-ssot>SSOT 定义者：13-UX-DESIGN.html</address>
+  </footer>
+</body>
+</html>
