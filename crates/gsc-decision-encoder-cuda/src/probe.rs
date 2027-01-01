@@ -1,8 +1,9 @@
 //! CUDA 设备探测、性能微基准与 GPU 指纹（REQ-GPU-DEVICE-1-AC01/AC02/AC03）。
 //!
-//! 探测与基准全部经 `cudarc` dynamic-loading 完成：驱动库缺失、无设备、SM < 80
-//! 或探测 panic 均转成带 reason 的 [`ProbeCandidate::failed`]，不 panic、不静默
-//! 回退；显式 `DECISION_DEVICE=cuda[:N]` 的不可用由 core 的 `select_device` 报启动错误。
+//! 探测与基准全部经 `cudarc` dynamic-loading 完成：驱动库缺失、无设备、
+//! compute capability < 5.0 或探测 panic 均转成带 reason 的
+//! [`ProbeCandidate::failed`]，不 panic、不静默回退；显式 `DECISION_DEVICE=cuda[:N]`
+//! 的不可用由 core 的 `select_device` 报启动错误。
 
 use std::ffi::c_int;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -26,8 +27,10 @@ pub const CUDA_BENCH_REPEAT: usize = 3;
 /// CUDA 微基准 GEMM 代表形状 `(M, K, N)`。
 pub const CUDA_BENCH_GEMM_SHAPE: (usize, usize, usize) = (256, 512, 256);
 
-/// 最低支持的 CUDA compute capability 主版本（SM80+，REQ-ENC-BACKENDS-4-AC03）。
-pub const MIN_CUDA_COMPUTE_MAJOR: i32 = 8;
+/// 最低支持的 CUDA compute capability 主版本（sm_50）。
+/// Maxwell（5.x）与 Pascal/Volta 由 CUDA 12 NVRTC 按原生架构编译；
+/// Turing 及之后由默认 NVRTC 按原生架构编译。Kepler（3.x）两侧工具链都已删除。
+pub const MIN_CUDA_COMPUTE_MAJOR: i32 = 5;
 
 /// 驱动动态库（`libcuda`）是否可加载（dynamic-loading 下 libloading 探测）。
 pub(crate) fn cuda_driver_present() -> bool {
@@ -44,7 +47,7 @@ pub(crate) fn cublaslt_present() -> bool {
     catch_unwind(|| unsafe { cudarc::cublaslt::sys::is_culib_present() }).unwrap_or(false)
 }
 
-/// 当前环境是否存在至少一块可用且 SM >= 80 的 CUDA 设备。
+/// 当前环境是否存在至少一块可用且 compute capability >= 5.0 的 CUDA 设备。
 pub fn cuda_backend_available() -> bool {
     CudaDeviceProbe
         .probe()
@@ -52,7 +55,7 @@ pub fn cuda_backend_available() -> bool {
         .any(ProbeCandidate::is_available)
 }
 
-/// 探测 CUDA 后端可用性：驱动可加载且至少一块 SM >= 8.0 设备时返回 `Ok(可用设备数)`，
+/// 探测 CUDA 后端可用性：驱动可加载且至少一块 sm_50+ 设备时返回 `Ok(可用设备数)`，
 /// 否则返回 `Err(ErrorCode::BackendUnavailable)`（含原因与运行依赖提示，不静默降级）。
 pub fn availability() -> Result<usize, GscDecisionError> {
     let candidates = CudaDeviceProbe.probe();
@@ -68,14 +71,14 @@ pub fn availability() -> Result<usize, GscDecisionError> {
         .filter_map(|candidate| candidate.reason.clone())
         .collect();
     let reason = if reasons.is_empty() {
-        "no SM80+ CUDA devices detected".to_string()
+        "no sm_50+ CUDA devices detected".to_string()
     } else {
         reasons.join("; ")
     };
     Err(GscDecisionError::new(
         ErrorCode::BackendUnavailable,
         format!(
-            "CUDA backend is unavailable: {reason}; requires NVIDIA driver, libcuda, NVRTC and SM80+ GPU"
+            "CUDA backend is unavailable: {reason}; requires NVIDIA driver, libcuda, NVRTC and an sm_50+ GPU"
         ),
     ))
 }
@@ -214,7 +217,7 @@ fn enumerate_cuda_devices() -> Result<Vec<ProbeCandidate>, String> {
                             index,
                             name,
                             format!(
-                                "CUDA compute capability {major}.{minor} is below required sm_80 (8.0)"
+                                "CUDA compute capability {major}.{minor} is below required sm_50 (5.0)"
                             ),
                         ));
                     } else {
@@ -298,12 +301,12 @@ mod tests {
     #[test]
     fn availability_and_cuda_backend_available_are_consistent() {
         if cuda_backend_available() {
-            let count = availability().expect("SM80+ GPU reported available");
+            let count = availability().expect("sm_50+ GPU reported available");
             assert!(count >= 1, "available device count must be >= 1");
         } else {
-            let err = availability().expect_err("availability must fail without SM80+ GPU");
+            let err = availability().expect_err("availability must fail without an sm_50+ GPU");
             assert_eq!(err.code, ErrorCode::BackendUnavailable);
-            assert!(err.message.contains("SM80+"), "unexpected message: {err}");
+            assert!(err.message.contains("sm_50"), "unexpected message: {err}");
             assert!(err.message.contains("NVRTC"), "unexpected message: {err}");
         }
     }

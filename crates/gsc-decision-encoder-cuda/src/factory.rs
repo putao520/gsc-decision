@@ -1,7 +1,7 @@
 //! CUDA 编码器后端工厂与注册入口（`CudaBackendFactory`，REQ-ENC-BACKENDS-4-AC01/AC03、
 //! REQ-GPU-DEVICE-1-AC02）。
 //!
-//! `is_available()` 与 `availability()` 一致：仅在驱动可加载且至少存在一块 SM80+
+//! `is_available()` 与 `availability()` 一致：仅在驱动可加载且至少存在一块 sm_50+
 //! 设备时返回可用；`build()` 对非 CUDA 显式设备或缺失 `model_id` 返回
 //! `ErrorCode::RequestInvalid`，对显式 CUDA 不可用返回 `ErrorCode::BackendUnavailable`，
 //! 不静默回退其它设备或后端。
@@ -45,12 +45,12 @@ impl CudaBackendFactory {
                     Ok(candidate.index)
                 } else {
                     let reason = cuda_unavailable_reason()
-                        .unwrap_or_else(|| "no SM80+ CUDA devices available".to_string());
+                        .unwrap_or_else(|| "no sm_50+ CUDA devices available".to_string());
                     Err(GscDecisionError::new(
                         ErrorCode::BackendUnavailable,
                         format!(
                             "CUDA backend is unavailable for auto device selection: {reason}; \
-                             requires NVIDIA driver, libcuda, NVRTC and SM80+ GPU"
+                             requires NVIDIA driver, libcuda, NVRTC and an sm_50+ GPU"
                         ),
                     ))
                 }

@@ -3,8 +3,11 @@
 //! 通过 `cudarc` 0.19 dynamic-loading 加载 CUDA Driver API 与 NVRTC：内嵌 CUDA C
 //! 内核源码（[`crate::kernels::CUDA_KERNEL_SOURCE`]）在启动期按设备 compute
 //! capability 编译为 PTX 并加载，由 Driver API 启动执行。驱动库缺失、设备不可用、
-//! SM < 80、NVRTC 编译失败均为启动错误（[`ErrorCode::BackendUnavailable`]），
-//! 不回退 CPU（REQ-GPU-DEVICE-1-AC02）。
+//! compute capability < 5.0、NVRTC 编译失败均为启动错误
+//! （[`ErrorCode::BackendUnavailable`]），不回退 CPU（REQ-GPU-DEVICE-1-AC02）。
+//! 编译目标永远是该设备自己的 `sm_{major}{minor}`。sm_50–sm_72 用 CUDA 12 NVRTC
+//! （CUDA 13 已删除这些架构，把更高 SM 的 PTX 加载到旧卡上会被驱动拒绝）；
+//! sm_75 及以上用默认 NVRTC，架构不被该库接受时再试 `libnvrtc.so.13`，仍不改架构。
 //!
 //! GEMM 默认走自研 shared-memory tiled 内核（`gemm_f32`）；设置
 //! `DECISION_CUDA_GEMM=cublaslt` 或以 [`CudaEncoderBackend::with_gemm_impl`] 显式
@@ -31,6 +34,9 @@ use gsc_decision_core::error::{ErrorCode, GscDecisionError};
 use gsc_decision_core::kernels::{DType, KernelBackend};
 
 use crate::kernels::CUDA_KERNEL_SOURCE;
+use crate::nvrtc_legacy::{
+    compile_with_cuda12_nvrtc, compile_with_cuda13_nvrtc, needs_cuda12_nvrtc,
+};
 use crate::probe::{cublaslt_present, cuda_driver_present, nvrtc_present, MIN_CUDA_COMPUTE_MAJOR};
 
 /// `DECISION_CUDA_GEMM` 环境变量名（显式 GEMM 实现开关）。
@@ -109,6 +115,42 @@ pub fn parse_gemm_impl(raw: &str) -> Result<GemmImpl, GscDecisionError> {
     GemmImpl::parse(raw)
 }
 
+/// 按设备自己的 compute capability 选 NVRTC，编译目标始终是 `sm_{major}{minor}`。
+///
+/// 低于 sm_75 时 CUDA 13 会直接拒绝该架构，所以用 CUDA 12 NVRTC。
+/// sm_75 及以上先用进程默认 NVRTC；只有在该库不认识这个架构时才改试
+/// `libnvrtc.so.13`（默认库偏旧、GPU 更新的情况）。不会把目标改成另一档 SM。
+fn compile_kernels_for_device(major: i32, minor: i32) -> Result<cudarc::nvrtc::Ptx, GscDecisionError> {
+    let arch = format!("sm_{major}{minor}");
+    if needs_cuda12_nvrtc(major, minor) {
+        let ptx = compile_with_cuda12_nvrtc(CUDA_KERNEL_SOURCE, &arch)?;
+        return Ok(cudarc::nvrtc::Ptx::from_src(ptx));
+    }
+    let opts = CompileOptions {
+        options: vec![format!("--gpu-architecture={arch}")],
+        ..Default::default()
+    };
+    match compile_ptx_with_opts(CUDA_KERNEL_SOURCE, opts) {
+        Ok(ptx) => Ok(ptx),
+        Err(err) if nvrtc_rejected_architecture(&err.to_string()) => {
+            let ptx = compile_with_cuda13_nvrtc(CUDA_KERNEL_SOURCE, &arch).map_err(|fallback| {
+                backend_error(format!(
+                    "NVRTC kernel compilation failed for {arch} (device sm_{major}{minor}): {err}; CUDA 13 NVRTC: {fallback}"
+                ))
+            })?;
+            Ok(cudarc::nvrtc::Ptx::from_src(ptx))
+        }
+        Err(err) => Err(backend_error(format!(
+            "NVRTC kernel compilation failed for {arch} (device sm_{major}{minor}): {err}"
+        ))),
+    }
+}
+
+fn nvrtc_rejected_architecture(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("gpu-architecture") || lower.contains("gpu architecture")
+}
+
 fn invalid(message: impl Into<String>) -> GscDecisionError {
     GscDecisionError::new(ErrorCode::RequestInvalid, message)
 }
@@ -177,7 +219,7 @@ fn panic_on_backend_error<T>(what: &str, result: Result<T, GscDecisionError>) ->
 
 /// CUDA 自研算子内核后端：持有一份 CUDA 上下文/流与已编译加载的内核表。
 ///
-/// 构造即完成驱动/设备/SM80+/NVRTC 编译/模块加载全部校验，构造失败为启动错误
+/// 构造即完成驱动/设备/sm_50+/NVRTC 编译/模块加载全部校验，构造失败为启动错误
 /// （REQ-GPU-DEVICE-1-AC02），不存在构造成功但不可用的实例。
 pub struct CudaEncoderBackend {
     device_index: usize,
@@ -207,8 +249,8 @@ impl CudaEncoderBackend {
     /// 在 `device_index` 上构造 CUDA 后端；GEMM 实现从 `DECISION_CUDA_GEMM` 读取
     /// （未设置 = 自研 tiled 内核）。
     ///
-    /// 错误：驱动/NVRTC 库缺失、设备不可用、SM < 80、NVRTC 编译失败、模块/函数
-    /// 加载失败均为 [`ErrorCode::BackendUnavailable`]（启动错误，不回退 CPU）。
+    /// 错误：驱动/NVRTC 库缺失、设备不可用、compute capability < 5.0、NVRTC 编译失败、
+    /// 模块/函数加载失败均为 [`ErrorCode::BackendUnavailable`]（启动错误，不回退 CPU）。
     pub fn new(device_index: usize) -> Result<Self, GscDecisionError> {
         Self::with_gemm_impl(device_index, GemmImpl::from_env()?)
     }
@@ -238,7 +280,7 @@ impl CudaEncoderBackend {
         })?;
         if major < MIN_CUDA_COMPUTE_MAJOR {
             return Err(backend_error(format!(
-                "CUDA device {device_index} compute capability {major}.{minor} is below required sm_80 (8.0)"
+                "CUDA device {device_index} compute capability {major}.{minor} is below required sm_50 (5.0)"
             )));
         }
         let device_name = ctx.name().map_err(|err| {
@@ -247,15 +289,7 @@ impl CudaEncoderBackend {
             ))
         })?;
         let stream = ctx.default_stream();
-        let opts = CompileOptions {
-            options: vec![format!("--gpu-architecture=compute_{major}{minor}")],
-            ..Default::default()
-        };
-        let ptx = compile_ptx_with_opts(CUDA_KERNEL_SOURCE, opts).map_err(|err| {
-            backend_error(format!(
-                "NVRTC kernel compilation failed for sm_{major}{minor}: {err}"
-            ))
-        })?;
+        let ptx = compile_kernels_for_device(major, minor)?;
         let module = ctx
             .load_module(ptx)
             .map_err(|err| backend_error(format!("CUDA module load failed: {err:?}")))?;
@@ -1306,14 +1340,20 @@ mod tests {
     fn device_zero_fails_closed_on_non_sm80_or_driverless_machine() {
         if !cuda_backend_available() {
             let err = CudaEncoderBackend::new(0)
-                .expect_err("no SM80+ GPU must make CUDA backend construction fail");
+                .expect_err("no sm_50+ GPU must make CUDA backend construction fail");
             assert_eq!(err.code, ErrorCode::BackendUnavailable, "{err}");
             assert!(!err.message.is_empty());
         } else {
-            let backend = CudaEncoderBackend::new(0).expect("SM80+ device must construct");
+            let backend = CudaEncoderBackend::new(0).expect("sm_50+ device must construct");
             assert!(backend.compute_capability().0 >= MIN_CUDA_COMPUTE_MAJOR);
             assert!(backend.supports_device());
             assert!(backend.supports_dtype(DType::F32));
+            let out = backend
+                .matmul(&[1.0, 2.0, 3.0, 4.0], 2, 2, &[1.0, 0.0, 0.0, 1.0], 2)
+                .expect("identity GEMM must run on the constructed CUDA device");
+            for (got, expect) in out.iter().zip([1.0, 2.0, 3.0, 4.0]) {
+                assert!((got - expect).abs() < 1e-4, "gemm {out:?}");
+            }
         }
     }
 }

@@ -1278,6 +1278,7 @@ dependencies = [
  "cutile",
  "gsc-decision-core",
  "half",
+ "libloading 0.8.9",
  "parking_lot",
  "safetensors",
  "serde",

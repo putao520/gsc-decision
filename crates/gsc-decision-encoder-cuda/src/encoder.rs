@@ -7,7 +7,7 @@
 //! 固定投影，输出恒为 CPU f32 `[batch, feature_dim]`。
 //!
 //! fail-closed（REQ-GPU-DEVICE-1-AC02）：显式 `cuda` 后端在驱动缺失、NVRTC 缺失、
-//! 设备越界或 compute capability < 8.0（SM80+ 门）时返回
+//! 设备越界或 compute capability < 5.0（sm_50 门）时返回
 //! [`ErrorCode::BackendUnavailable`]，绝不回退 CPU；参数/架构/权重缺失错误返回
 //! [`ErrorCode::RequestInvalid`]。
 
@@ -472,7 +472,7 @@ mod tests {
                 "float32",
                 0,
             )
-            .expect_err("cuda must fail closed when no SM80+ GPU is available");
+            .expect_err("cuda must fail closed when no sm_50+ GPU is available");
             assert_eq!(err.code, ErrorCode::BackendUnavailable, "{err}");
             assert!(!err.message.is_empty());
         }
