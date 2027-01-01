@@ -14,7 +14,7 @@
 //!   （缺省 `256`，`0` 关闭特征缓存）。
 
 use std::collections::{BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,27 @@ pub const DEFAULT_QUESTION_ROUTER_THRESHOLD: f64 = 0.9;
 pub const DEFAULT_ABSTAIN_CONFIDENCE: f64 = 0.6;
 /// `DECISION_SEED` 默认值。
 pub const DEFAULT_SEED: u64 = 0;
+/// 默认嵌入模型 ID（与 `src/weights/` 内置权重一致）。
+pub const DEFAULT_MODEL_ID: &str = "ibm-granite/granite-embedding-311m-multilingual-r2";
+/// 编译期嵌入权重的本地目录（`src/weights/`）。
+pub const EMBEDDED_WEIGHTS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/weights");
+/// 编译期嵌入模型目录路径（含 config.json / tokenizer.json / model.safetensors）。
+pub fn embedded_model_dir() -> Result<PathBuf, GscDecisionError> {
+    let dir = Path::new(EMBEDDED_WEIGHTS_DIR);
+    for required in ["config.json", "tokenizer.json", "model.safetensors"] {
+        if !dir.join(required).is_file() {
+            return Err(GscDecisionError::new(
+                ErrorCode::RequestInvalid,
+                format!(
+                    "embedded model directory {} is missing {}",
+                    dir.display(),
+                    required
+                ),
+            ));
+        }
+    }
+    Ok(dir.to_path_buf())
+}
 
 /// `DECISION_DTYPE` 合法值（与参考 `src/device.py::_DTYPES` 一致）。
 pub const DTYPES: [&str; 3] = ["float32", "float16", "bfloat16"];
@@ -563,8 +584,8 @@ impl Default for DecisionConfig {
             pack_pubkey_file: None,
             pack_require_signature: false,
             encoder_backend: EncoderBackendChoice::Auto,
-            encoder_kind: "causal".to_string(),
-            model_id: None,
+            encoder_kind: "encoder".to_string(),
+            model_id: Some("ibm-granite/granite-embedding-311m-multilingual-r2".to_string()),
             device: DeviceSpec::Auto,
             dtype: DTYPES[0].to_string(),
             feature_dim: DEFAULT_FEATURE_DIM,
@@ -670,7 +691,10 @@ impl DecisionConfig {
                 .unwrap_or("auto"),
         )?;
         let encoder_kind = resolve_encoder_kind(get("DECISION_ENCODER_KIND")?.as_deref())?;
-        let model_id = optional_string(get("DECISION_MODEL_ID")?.as_deref());
+        let model_id = match get("DECISION_MODEL_ID")? {
+            None => Some(DEFAULT_MODEL_ID.to_string()),
+            Some(value) => optional_string(Some(value.as_str())),
+        };
         let device = parse_device_spec(get("DECISION_DEVICE")?.as_deref().unwrap_or("auto"))?;
         let dtype = parse_dtype(get("DECISION_DTYPE")?.as_deref())?;
         let feature_dim = parse_dim(
@@ -1814,7 +1838,7 @@ fn parse_dtype(raw: Option<&str>) -> Result<String, GscDecisionError> {
 }
 
 fn resolve_encoder_kind(raw: Option<&str>) -> Result<String, GscDecisionError> {
-    let value = raw.unwrap_or("causal").trim().to_ascii_lowercase();
+    let value = raw.unwrap_or("encoder").trim().to_ascii_lowercase();
     if ENCODER_KINDS.contains(&value.as_str()) {
         Ok(value)
     } else {
@@ -1978,8 +2002,11 @@ mod tests {
         assert_eq!(cfg, DecisionConfig::default());
         assert_eq!(cfg.checkpoint_dir, "checkpoints");
         assert_eq!(cfg.encoder_backend, EncoderBackendChoice::Auto);
-        assert_eq!(cfg.encoder_kind, "causal");
-        assert_eq!(cfg.model_id, None);
+        assert_eq!(cfg.encoder_kind, "encoder");
+        assert_eq!(
+            cfg.model_id,
+            Some("ibm-granite/granite-embedding-311m-multilingual-r2".to_string())
+        );
         assert_eq!(cfg.device, DeviceSpec::Auto);
         assert_eq!(cfg.dtype, "float32");
         assert_eq!(cfg.feature_dim, 768);

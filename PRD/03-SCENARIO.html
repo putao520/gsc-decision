@@ -12,10 +12,10 @@
 <li>重复同请求得到相同 decisions（特征缓存与确定性 hash）。</li>
 </ol></section>
 
-<section id="prd-sc-02" data-scenario="PRD-SC-02" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-02 加载训练 pack（gpt2）</h3><ol>
-<li>设置 DECISION_CHECKPOINT_DIR=hf/packs/public-gpt2、DECISION_MODEL_ID=openai-community/gpt2、DECISION_FEATURE_DIM=768 构造引擎。</li>
+<section id="prd-sc-02" data-scenario="PRD-SC-02" data-updated-at="2026-12-30T00:00:00Z"><h3>PRD-SC-02 加载训练 pack（granite-embedding-311m-multilingual-r2）</h3><ol>
+<li>准备与默认编码器匹配的训练 pack（metadata.encoder 对应 ibm-granite/granite-embedding-311m-multilingual-r2），设置 DECISION_CHECKPOINT_DIR=checkpoints/granite-embedding-311m-multilingual-r2、DECISION_MODEL_ID=ibm-granite/granite-embedding-311m-multilingual-r2（默认值可省略）、DECISION_ENCODER_KIND=encoder（默认 encoder）、DECISION_FEATURE_DIM=768 构造引擎；模型权重与分词器随 crate 嵌入，运行期离线可用。</li>
 <li>构造期 warmup 加载 pack，readiness() 返回 ready 且 heads_loaded≥1，info() engine.heads 列出签名与 source。</li>
-<li>decide 返回 trained=true 且概率分布与参考实现容差内一致。</li>
+<li>decide 返回 trained=true，且概率分布与使用同一 ibm-granite/granite-embedding-311m-multilingual-r2 编码器、同一 pack 的参考实现容差内一致。</li>
 <li>DECISION_UNTRAINED=refuse 时未知签名请求返回 UNTRAINED_HEADS 错误含 signature/checkpoint_dir。</li>
 </ol></section>
 

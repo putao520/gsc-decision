@@ -369,6 +369,11 @@ fn bench_gpt2_graph(c: &mut Criterion) {
         activation: "gelu".to_string(),
         max_position_embeddings: 256,
         head_dim: None,
+        global_rope_theta: 160_000.0,
+        local_rope_theta: 10_000.0,
+        global_attn_every_n_layers: 3,
+        local_attention: 128,
+        norm_bias: false,
     };
     let weights = SyntheticWeights::gpt2(
         config.hidden_size,

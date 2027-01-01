@@ -337,7 +337,9 @@
       "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_multithread_matches_scalar_reference",
       "crates/gsc-decision-core/tests/backend_parity_and_runtime.rs::cpu_kernel_rejects_invalid_shapes",
       "crates/gsc-decision-core/src/kernels/graph.rs::forward_gpt2_tiny_model_is_finite_and_deterministic",
-      "crates/gsc-decision-core/src/kernels/graph.rs::forward_llama_and_gemma_are_causal_and_finite",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_modernbert_matches_scalar_reference",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_modernbert_bidirectional_layer0_identity_and_padding_mask",
+      "crates/gsc-decision-core/src/kernels/graph.rs::forward_modernbert_rejects_bad_config_and_weights",
       "crates/gsc-decision-core/src/kernels/graph.rs::forward_bert_is_bidirectional_and_finite"
     ],
     "TEST-PLATFORM-MATRIX-1": [

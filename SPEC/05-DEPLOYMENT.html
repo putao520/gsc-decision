@@ -46,7 +46,7 @@ gsc-decision-core（默认 features: hash + cpu-simd + store）
     <section id="artifact-container" data-artifact-type="library-packaging">
       <h2>库分发与目录布局</h2>
       <ul>
-        <li><strong>分发</strong>：crates.io / path 依赖 / vendored 源码；调用方应用自行打包（DMG/MSI/AppImage/deb 等）；库不提供 systemd 单元或 Docker 镜像。</li>
+        <li><strong>分发</strong>：crates.io / path 依赖 / vendored 源码；调用方应用自行打包（DMG/MSI/AppImage/deb 等）；库不提供 systemd 单元或 Docker 镜像。默认模型 ibm-granite/granite-embedding-311m-multilingual-r2 的模型权重与分词器在编译期嵌入 crate（运行期不读外部模型文件、不访问网络）；首次构建若本地缓存（~/.cache/gsc-decision）与嵌入源均缺权重，则从 Hugging Face Hub 下载 config.json、tokenizer.json、*.safetensors 至该缓存后嵌入，缓存命中时构建亦不联网，下载失败且缓存不可用则构建失败（不静默降级）。官方 BF16 model.safetensors 实测 623,341,952 字节、tokenizer.json 33,384,821 字节（原始嵌入资产合计约 656.7 MB），链接产物体积相应增加；crates.io 发布包体积上限与 docs.rs 构建期联网策略需在发布前单独核验。</li>
         <li><strong>调用方状态目录</strong>：<code>checkpoints/</code>（pack）、<code>data/</code>（feedback/audit/device_rank）、<code>.cache/</code>（DECISION_PACK_CACHE / HF_HOME）由调用方按 <code>DECISION_*</code> 配置指定；库不假定安装目录。</li>
         <li><strong>外部工具</strong>：ffmpeg/ffprobe 由调用方环境提供（视频输入必需，≥4.4）。</li>
       </ul>
@@ -61,7 +61,7 @@ gsc-decision-core（默认 features: hash + cpu-simd + store）
         <tr><td>Intel Level Zero</td><td>libze_loader（Linux/Windows）；oxicuda-levelzero 0.5 libloading</td><td>仅 intel 后端</td></tr>
         <tr><td>ROCm / HIP 运行时</td><td>ROCm 6.4–10.2（hiprc rocm-* ABI 特性匹配）；hiprc dynamic-loading 运行期 dlopen；hiprtc/hipBLASLt；AMD GPU（CDNA3/4、RDNA3/4 等）</td><td>仅 hip 后端</td></tr>
         <tr><td>Apple Metal</td><td>macOS 26+ SDK（部分 mlx kernel）；Xcode 或 prebuilt MLX（MLX 0.32.x）</td><td>仅 mlx 后端</td></tr>
-        <tr><td>网络</td><td>仅 DECISION_PACK_REPO / DECISION_MODEL_ID 下载与外部 SystemOne 调用</td><td>离线部署可预置缓存</td></tr>
+        <tr><td>网络</td><td>模型权重与分词器随 crate 嵌入，cargo add 后无需网络即可离线使用；首次构建若缺少嵌入权重，可从 Hugging Face Hub 自动下载至本地缓存（~/.cache/gsc-decision）；无 gRPC/HTTP 服务器；外部 SystemOne 出站调用与 DECISION_PACK_REPO pack 下载按需联网</td><td>离线部署可预置缓存</td></tr>
       </table>
     </section>
   </main>

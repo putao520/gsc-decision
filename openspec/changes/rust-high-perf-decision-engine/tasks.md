@@ -27,7 +27,7 @@
 ## 4. 多后端 crate 与数值门
 
 - [x] 4.1 `encoder-cuda`：cudarc 0.19（dynamic-loading/NVRTC/cuBLASLt）+ cutile 0.5.x tile 内核（GEMM/attention/norm/softmax，Tensor Core mma，SM80+/CUDA 13.3+）；模型加载契约（PIPE-ENCODE）；REQ-ENC-BACKENDS-4, REQ-KERNEL-STACK-5, REQ-GPU-DEVICE-1, REQ-GPU-PRECISION-2
-- [x] 4.2 `kernels`：自研算子集（embedding/norm/RoPE/GQA-MHA attention 在线 softmax/SwiGLU-GELU/残差/pool/project/heads/softmax-sigmoid）+ CPU SIMD 内核（AVX2/AVX-512/NEON 分派/线程池）+ gpt2/llama-gemma/bert 图执行；REQ-KERNEL-STACK-5, REQ-ENC-BACKENDS-4
+- [x] 4.2 `kernels`：自研算子集（embedding/norm/RoPE/GQA-MHA attention 在线 softmax/GELU/残差/pool/project/heads/softmax-sigmoid）+ CPU SIMD 内核（AVX2/AVX-512/NEON 分派/线程池）+ gpt2/bert 基线图执行（非目标架构移除与 ModernBERT 新增见第 6 节未完成任务）；REQ-KERNEL-STACK-5, REQ-ENC-BACKENDS-4
 - [x] 4.3 `encoder-hip`：hiprc 0.3（dynamic-loading/hiprtc/hipBLASLt，rocm-* ABI 特性）+ 自研 HIP 内核；REQ-ENC-BACKENDS-4, REQ-KERNEL-STACK-5
 - [x] 4.4 `encoder-mlx`：mlx-rs 0.34 Apple Silicon Metal，独占 worker；REQ-ENC-BACKENDS-4
 - [x] 4.5 `encoder-intel`：oxicuda-levelzero 0.5 Intel Level Zero（SPIR-V/XMX，libloading）；REQ-ENC-BACKENDS-4, REQ-KERNEL-STACK-5
@@ -39,3 +39,9 @@
 - [x] 5.2 单元/契约/安全/内嵌库测试落地（对应 SPEC/11-TESTING 46 条 TEST）；REQ-SEC-LIMITS-1, REQ-SEC-PRIVACY-2, REQ-SEC-FILES-4, REQ-LIB-EMBED-1, REQ-LIB-ERR-1
 - [x] 5.3 criterion 基准 + baseline.json 回归门 + docs/PERF.md；REQ-PERF-BENCH-5, REQ-PERF-HEADS-3
 - [x] 5.4 波末全量验证：`cargo fmt --check` → `clippy -D warnings` → `cargo test --jobs 1` → golden 对拍 → 基准门 → `check_derivation.py` → 提交（提交信息带 REQ 锚）；REQ-COMPAT-GOLDEN-1
+
+## 6. 默认嵌入模型切换与非目标架构清理（待实现）
+
+- [ ] 6.1 默认模型切换为 granite-embedding-311m-multilingual-r2（嵌入权重、离线可用）：`DecisionConfig::default()`/`from_env()` 默认 `model_id=Some("ibm-granite/granite-embedding-311m-multilingual-r2")`、`encoder_kind="encoder"`（`EncoderKind::default` 同步），编译期嵌入 `config.json`/`tokenizer.json`/`model.safetensors`，运行期离线加载；首次构建缺嵌入资产时从 Hugging Face Hub 下载至 `~/.cache/gsc-decision` 后嵌入（缓存命中构建离线，失败无缓存则构建失败）；REQ-ENC-TEXT-2, REQ-LIB-EMBED-1
+- [ ] 6.2 `kernels::graph` 与配置架构收敛：删除非目标 decoder 架构变体/解析/前向分派，`arch_from_name` 仅接受 gpt2/bert/modernbert；新增 ModernBERT 前向（`norm_eps` LayerNorm、`norm_bias` 控制 bias、`embeddings.norm`、融合 `Wqkv`/`Wo`、按 `Wi` 前 `input` 后 `gate` 切分的 GeGLU `act(input)*gate`、MLP `Wo`、`layer_id % global_attn_every_n_layers == 0` 全局层用 `global_rope_theta` 与全局双向掩码、否则局部滑窗 `|i-j|<=local_attention/2` + `local_rope_theta` 并叠加 key padding mask、第 0 层 Identity `attn_norm`、`mlp_norm` 后残差、`final_norm`）；`ModelConfig` 对 modernbert 的 `layer_norm_eps` 字段从 JSON `norm_eps` 读取（缺省 1e-5）、激活 JSON 键集合补 `hidden_activation` 且 modernbert 缺省 `"gelu"`（`Activation::Gelu`）、补 `global_rope_theta`（亦接受 `rope_theta` 别名，缺省 160000.0）/`local_rope_theta`（缺省 10000.0，null 时取 global）/`global_attn_every_n_layers`（缺省 3）/`local_attention`（缺省 128），`resolved_head_dim` 保持显式 `head_dim` 优先、否则 `hidden_size/num_heads`；保留 gpt2/bert/hash 路径；REQ-KERNEL-STACK-5, REQ-ENC-TEXT-2, REQ-ENC-HASH-1
+- [ ] 6.3 清理代码与文档中的非目标架构残留（含 `encoder/mod.rs` 的 causal 注释）并更新测试/benchmark/对拍：覆盖 gpt2（显式 causal）、bert、modernbert（默认 granite 模型离线编码与 torch ModernBertModel 对拍，CPU f32 1e-5/GPU 按精度契约）、hash 四条路径，以及非目标架构 fail-closed 拒绝；验证 crates.io 包体积上限与 docs.rs 构建网络策略；REQ-KERNEL-STACK-5, REQ-LIB-EMBED-1, REQ-COMPAT-PACK-3, REQ-PERF-BENCH-5

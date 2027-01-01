@@ -1,4 +1,4 @@
-//! 模型图执行：HF `config.json` 解析、gpt2 / llama / gemma / bert 前向、pool 与投影
+//! 模型图执行：HF `config.json` 解析、gpt2 / bert / modernbert 前向、pool 与投影
 //! （REQ-KERNEL-STACK-5-AC01/AC04、ALGO-MODEL-GRAPH、ALGO-POOL-PROJECT）。
 //!
 //! 权重由调用方经 [`WeightSource`] 注入，命名与 HF safetensors 张量名一致，唯一约定是
@@ -23,12 +23,26 @@ fn request_invalid(message: impl Into<String>) -> GscDecisionError {
 pub enum Arch {
     /// GPT-2：因果 decoder，LayerNorm + GELU + 学习式绝对位置编码。
     Gpt2,
-    /// Llama 类：因果 decoder，RMSNorm + SwiGLU + RoPE + GQA。
-    Llama,
-    /// Gemma 类：因果 decoder，RMSNorm + GeGLU（tanh 近似）+ RoPE + GQA + embedding 缩放。
-    Gemma,
     /// BERT 类：encoder-only，双向 attention，LayerNorm + GELU + 绝对位置/段编码。
     Bert,
+    /// ModernBERT：encoder-only，双向局部滑窗/全局交替注意力，RoPE + LayerNorm + GeGLU。
+    ModernBert,
+}
+
+fn default_global_rope_theta() -> f32 {
+    160_000.0
+}
+
+fn default_local_rope_theta() -> f32 {
+    10_000.0
+}
+
+fn default_global_attn_every_n_layers() -> usize {
+    3
+}
+
+fn default_local_attention() -> usize {
+    128
 }
 
 /// 从 HF `config.json` 解析出的模型结构配置。
@@ -50,14 +64,29 @@ pub struct ModelConfig {
     pub vocab_size: usize,
     /// 归一化 eps（LayerNorm / RMSNorm）。
     pub layer_norm_eps: f32,
-    /// RoPE theta（仅 llama/gemma 使用）。
+    /// 通用 RoPE theta 配置值（ModernBERT 全局层 theta 见 `global_rope_theta`）。
     pub rope_theta: f32,
     /// 激活函数名（`gelu` / `gelu_new` / `gelu_pytorch_tanh` / `silu` 等）。
     pub activation: String,
-    /// 最大位置数（绝对位置编码上限；llama/gemma 仅记录配置值）。
+    /// 最大位置数（绝对位置编码上限；ModernBERT 使用 RoPE，仅记录配置值）。
     pub max_position_embeddings: usize,
-    /// 可选显式 head_dim（Gemma / Llama 3.x 等）；缺省为 `hidden_size / num_heads`。
+    /// 可选显式 head_dim；缺省为 `hidden_size / num_heads`。
     pub head_dim: Option<usize>,
+    /// ModernBERT 全局注意力层 RoPE theta（`global_rope_theta`，亦接受 `rope_theta` 别名）。
+    #[serde(default = "default_global_rope_theta")]
+    pub global_rope_theta: f32,
+    /// ModernBERT 局部注意力层 RoPE theta（`local_rope_theta`；JSON `null` 时取 `global_rope_theta`）。
+    #[serde(default = "default_local_rope_theta")]
+    pub local_rope_theta: f32,
+    /// ModernBERT 全局层间隔：`layer % global_attn_every_n_layers == 0` 为全局层，其余为局部滑窗层。
+    #[serde(default = "default_global_attn_every_n_layers")]
+    pub global_attn_every_n_layers: usize,
+    /// ModernBERT 局部注意力窗口总宽（key 需满足 `|i - j| <= local_attention / 2`）。
+    #[serde(default = "default_local_attention")]
+    pub local_attention: usize,
+    /// ModernBERT 归一化层是否要求 bias（`norm_bias`）；缺省 false 时无 bias 张量按零 bias 处理。
+    #[serde(default)]
+    pub norm_bias: bool,
 }
 
 impl ModelConfig {
@@ -65,10 +94,11 @@ impl ModelConfig {
     ///
     /// 读取 `architectures` / `model_type`、`hidden_size`/`n_embd`、
     /// `num_hidden_layers`/`n_layer`、`num_attention_heads`/`n_head`、
-    /// `num_key_value_heads`、`intermediate_size`/`n_inner`、
-    /// `layer_norm_eps`/`layer_norm_epsilon`/`rms_norm_eps`、`rope_theta`、
-    /// `hidden_act`/`activation_function`、`max_position_embeddings`/`n_positions`、
-    /// `vocab_size`、`head_dim`。不支持的架构或关键字段非法/缺失报错。
+    /// `num_key_value_heads`、`intermediate_size`/`n_inner`、`layer_norm_eps` 等 eps 键、
+    /// `rope_theta`、`hidden_act`/`activation_function`/`hidden_activation`、
+    /// `max_position_embeddings`/`n_positions`、`vocab_size`、`head_dim`，以及 ModernBERT 的
+    /// `norm_eps`/`norm_bias`/`global_rope_theta`/`local_rope_theta`/`global_attn_every_n_layers`/`local_attention`。
+    /// 不支持的架构（仅 gpt2/bert/modernbert 受支持）或关键字段非法/缺失报错。
     pub fn from_hf_json(value: &Value) -> Result<Self, GscDecisionError> {
         if !value.is_object() {
             return Err(request_invalid(
@@ -118,13 +148,13 @@ impl ModelConfig {
         let default_eps = match arch {
             Arch::Gpt2 => 1e-5,
             Arch::Bert => 1e-12,
-            Arch::Llama | Arch::Gemma => 1e-6,
+            Arch::ModernBert => 1e-5,
         };
-        let layer_norm_eps = get_f32(
-            value,
-            &["layer_norm_eps", "layer_norm_epsilon", "rms_norm_eps"],
-        )
-        .unwrap_or(default_eps);
+        let eps_keys: &[&str] = match arch {
+            Arch::ModernBert => &["norm_eps", "layer_norm_eps", "layer_norm_epsilon"],
+            Arch::Gpt2 | Arch::Bert => &["layer_norm_eps", "layer_norm_epsilon", "rms_norm_eps"],
+        };
+        let layer_norm_eps = get_f32(value, eps_keys).unwrap_or(default_eps);
         if !(layer_norm_eps.is_finite() && layer_norm_eps > 0.0) {
             return Err(request_invalid(format!(
                 "model config: layer_norm_eps must be positive finite, got {layer_norm_eps}"
@@ -140,18 +170,20 @@ impl ModelConfig {
 
         let default_activation = match arch {
             Arch::Gpt2 => "gelu_new",
-            Arch::Bert => "gelu",
-            Arch::Llama => "silu",
-            Arch::Gemma => "gelu_pytorch_tanh",
+            Arch::Bert | Arch::ModernBert => "gelu",
         };
-        let activation = get_string(value, &["hidden_act", "activation_function"])
-            .unwrap_or_else(|| default_activation.to_string());
+        let activation_keys: &[&str] = match arch {
+            Arch::ModernBert => &["hidden_activation", "hidden_act", "activation_function"],
+            Arch::Gpt2 | Arch::Bert => &["hidden_act", "activation_function"],
+        };
+        let activation =
+            get_string(value, activation_keys).unwrap_or_else(|| default_activation.to_string());
         parse_activation(&activation)?;
 
         let default_max_pos = match arch {
             Arch::Gpt2 => 1024,
             Arch::Bert => 512,
-            Arch::Llama | Arch::Gemma => 2048,
+            Arch::ModernBert => 8192,
         };
         let max_position_embeddings =
             match get_usize(value, &["max_position_embeddings", "n_positions"]) {
@@ -178,6 +210,52 @@ impl ModelConfig {
             None => None,
         };
 
+        let global_rope_theta = get_f32(value, &["global_rope_theta", "rope_theta"])
+            .unwrap_or_else(default_global_rope_theta);
+        if !(global_rope_theta.is_finite() && global_rope_theta > 0.0) {
+            return Err(request_invalid(format!(
+                "model config: global_rope_theta must be positive finite, got {global_rope_theta}"
+            )));
+        }
+
+        let local_rope_theta = match value.get("local_rope_theta") {
+            Some(v) if v.is_null() => global_rope_theta,
+            Some(_) => get_f32(value, &["local_rope_theta"]).ok_or_else(|| {
+                request_invalid(
+                    "model config: local_rope_theta must be a positive finite number or null",
+                )
+            })?,
+            None => default_local_rope_theta(),
+        };
+        if !(local_rope_theta.is_finite() && local_rope_theta > 0.0) {
+            return Err(request_invalid(format!(
+                "model config: local_rope_theta must be positive finite, got {local_rope_theta}"
+            )));
+        }
+
+        let global_attn_every_n_layers = match get_usize(value, &["global_attn_every_n_layers"]) {
+            Some(v) if v > 0 => v,
+            Some(v) => {
+                return Err(request_invalid(format!(
+                    "model config: global_attn_every_n_layers must be > 0, got {v}"
+                )))
+            }
+            None => default_global_attn_every_n_layers(),
+        };
+        let local_attention = match get_usize(value, &["local_attention"]) {
+            Some(v) if v > 0 => v,
+            Some(v) => {
+                return Err(request_invalid(format!(
+                    "model config: local_attention must be > 0, got {v}"
+                )))
+            }
+            None => default_local_attention(),
+        };
+        let norm_bias = value
+            .get("norm_bias")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+
         let config = Self {
             arch,
             hidden_size,
@@ -191,6 +269,11 @@ impl ModelConfig {
             activation,
             max_position_embeddings,
             head_dim,
+            global_rope_theta,
+            local_rope_theta,
+            global_attn_every_n_layers,
+            local_attention,
+            norm_bias,
         };
         // 校验 head_dim 与 hidden_size 的整除关系（缺省时 hidden_size 必须可被头数整除）。
         config.resolved_head_dim()?;
@@ -283,19 +366,13 @@ fn detect_arch(value: &Value) -> Result<Arch, GscDecisionError> {
 
 fn arch_from_name(name: &str) -> Option<Arch> {
     let lower = name.to_ascii_lowercase();
-    if lower == "gemma2" || lower.starts_with("gemma2") {
-        return None;
-    }
-    if lower == "gpt2" || lower.starts_with("gpt2") {
+    if lower.starts_with("gpt2") {
         return Some(Arch::Gpt2);
     }
-    if lower == "llama" || lower.starts_with("llama") {
-        return Some(Arch::Llama);
+    if lower.starts_with("modernbert") || lower.starts_with("granite-embedding") {
+        return Some(Arch::ModernBert);
     }
-    if lower == "gemma" || lower.starts_with("gemma") {
-        return Some(Arch::Gemma);
-    }
-    if lower == "bert" || lower.starts_with("bert") {
+    if lower.starts_with("bert") {
         return Some(Arch::Bert);
     }
     None
@@ -462,8 +539,8 @@ fn add_absolute_position_embeddings(
 
 /// 前向执行最后一层隐藏状态 `[seq, hidden_size]`（行主序扁平返回）。
 ///
-/// 支持 gpt2（因果）、llama/gemma（RoPE + RMSNorm + SwiGLU/GeGLU + GQA，因果）、
-/// bert（encoder-only 双向）。权重缺失/形状不符/序列超长/token 越界均报错（fail-closed）。
+/// 支持 gpt2（因果）、bert（encoder-only 双向）、modernbert（RoPE + GeGLU + 局部/全局双向编码）。
+/// 权重缺失/形状不符/序列超长/token 越界均报错（fail-closed）。
 pub fn forward(
     config: &ModelConfig,
     weights: &dyn WeightSource,
@@ -473,8 +550,8 @@ pub fn forward(
     forward_with_mask(config, weights, tokens, None, backend)
 }
 
-/// 带可选 key padding mask 的前向（BERT 双向编码传入 tokenizer `attention_mask`，
-/// 使 padding 位置不作为 key 参与真实 token 的注意力，对齐 HF `BertModel` 语义；
+/// 带可选 key padding mask 的前向（BERT / ModernBERT 双向编码传入 tokenizer `attention_mask`，
+/// 使 padding 位置不作为 key 参与真实 token 的注意力，对齐 HF `BertModel` / `ModernBertModel` 语义；
 /// 因果模型右 padding 已由因果掩码屏蔽未来位置）。
 pub fn forward_with_mask(
     config: &ModelConfig,
@@ -505,8 +582,8 @@ pub fn forward_with_mask(
     }
     match config.arch {
         Arch::Gpt2 => forward_gpt2(config, weights, tokens, backend),
-        Arch::Llama | Arch::Gemma => forward_llama_like(config, weights, tokens, backend),
         Arch::Bert => forward_bert(config, weights, tokens, key_mask, backend),
+        Arch::ModernBert => forward_modernbert(config, weights, tokens, key_mask, backend),
     }
 }
 
@@ -697,205 +774,388 @@ fn forward_gpt2(
     Ok(h)
 }
 
-fn forward_llama_like(
+/// ModernBERT LayerNorm（官方 `nn.LayerNorm(eps=norm_eps, bias=norm_bias)`；`norm_bias=false` 且无
+/// bias 张量时以零向量 bias 走 `layer_norm`，`norm_bias=true` 缺 bias 张量则 fail-closed）。
+fn modernbert_norm_bias<'a>(
+    weights: &'a dyn WeightSource,
+    candidates: &[String],
+    norm_bias: bool,
+    hidden: usize,
+    what: &str,
+) -> Result<Option<&'a [f32]>, GscDecisionError> {
+    let bias = fetch_opt(weights, candidates);
+    if bias.is_none() && norm_bias {
+        return Err(request_invalid(format!(
+            "missing weight tensor for {what} (norm_bias=true)"
+        )));
+    }
+    if let Some(b) = bias {
+        expect_len(what, b.len(), hidden)?;
+    }
+    Ok(bias)
+}
+
+fn modernbert_norm(
+    backend: &dyn KernelBackend,
+    xs: &mut [f32],
+    seq: usize,
+    hidden: usize,
+    weight: &[f32],
+    bias: Option<&[f32]>,
+    eps: f32,
+) -> Result<(), GscDecisionError> {
+    expect_len("modernbert norm weight", weight.len(), hidden)?;
+    match bias {
+        Some(b) => backend.layer_norm(xs, seq, hidden, weight, b, eps),
+        None => {
+            let zeros = vec![0.0f32; hidden];
+            backend.layer_norm(xs, seq, hidden, weight, &zeros, eps)
+        }
+    }
+}
+
+/// ModernBERT 局部双向滑窗 attention：`|i - j| <= half_window` 且满足 `key_mask`（非因果）。
+/// 通过后端 `matmul` + `softmax_rows` 施加逐 query 不同的窗口掩码（对齐 `attention_masked` 数值约定）。
+#[allow(clippy::too_many_arguments)]
+fn sliding_window_attention(
+    backend: &dyn KernelBackend,
+    q: &[f32],
+    k: &[f32],
+    v: &[f32],
+    seq: usize,
+    heads: usize,
+    head_dim: usize,
+    half_window: usize,
+    scale: f32,
+    key_mask: Option<&[f32]>,
+) -> Result<Vec<f32>, GscDecisionError> {
+    let stride = heads * head_dim;
+    if q.len() != seq * stride || k.len() != seq * stride || v.len() != seq * stride {
+        return Err(request_invalid(
+            "modernbert local attention: q/k/v buffer length mismatch",
+        ));
+    }
+    if let Some(mask) = key_mask {
+        if mask.len() != seq {
+            return Err(request_invalid(format!(
+                "modernbert local attention: key_mask length {} must equal seq {seq}",
+                mask.len()
+            )));
+        }
+    }
+    if seq == 0 || heads == 0 || head_dim == 0 {
+        return Err(request_invalid(
+            "modernbert local attention: seq, heads and head_dim must be > 0",
+        ));
+    }
+
+    let mut key_allowed = vec![true; seq];
+    if let Some(mask) = key_mask {
+        for (j, allowed) in key_allowed.iter_mut().enumerate() {
+            *allowed = mask[j] > 0.0;
+        }
+    }
+
+    let mut out = vec![0.0f32; seq * stride];
+    let mut qh = vec![0.0f32; seq * head_dim];
+    let mut kh_t = vec![0.0f32; head_dim * seq];
+    let mut vh = vec![0.0f32; seq * head_dim];
+    for h in 0..heads {
+        for i in 0..seq {
+            let src = i * stride + h * head_dim;
+            qh[i * head_dim..(i + 1) * head_dim].copy_from_slice(&q[src..src + head_dim]);
+            vh[i * head_dim..(i + 1) * head_dim].copy_from_slice(&v[src..src + head_dim]);
+        }
+        for p in 0..seq {
+            let src = p * stride + h * head_dim;
+            for d in 0..head_dim {
+                kh_t[d * seq + p] = k[src + d];
+            }
+        }
+        let mut scores = backend.matmul(&qh, seq, head_dim, &kh_t, seq)?;
+        for i in 0..seq {
+            let lo = i.saturating_sub(half_window);
+            let hi = i.saturating_add(half_window).min(seq - 1);
+            for (j, allowed) in key_allowed.iter().enumerate().take(seq) {
+                let idx = i * seq + j;
+                if j >= lo && j <= hi && *allowed {
+                    scores[idx] *= scale;
+                } else {
+                    scores[idx] = -1.0e30f32;
+                }
+            }
+        }
+        backend.softmax_rows(&mut scores, seq, seq);
+        let ctx = backend.matmul(&scores, seq, seq, &vh, head_dim)?;
+        for i in 0..seq {
+            let dst = i * stride + h * head_dim;
+            out[dst..dst + head_dim].copy_from_slice(&ctx[i * head_dim..(i + 1) * head_dim]);
+        }
+    }
+    Ok(out)
+}
+
+fn forward_modernbert(
     config: &ModelConfig,
     weights: &dyn WeightSource,
     tokens: &[u32],
+    key_mask: Option<&[f32]>,
     backend: &dyn KernelBackend,
 ) -> Result<Vec<f32>, GscDecisionError> {
     let seq = tokens.len();
     let hidden = config.hidden_size;
     let heads = config.num_heads;
-    let kv_heads = config.num_kv_heads;
     let head_dim = config.resolved_head_dim()?;
-    let q_dim = heads * head_dim;
-    let kv_dim = kv_heads * head_dim;
-    let inter = config.intermediate_size;
-    let act = parse_activation(&config.activation)?;
-    let prefixes: [&str; 2] = ["model.", ""];
+    let q_dim = heads
+        .checked_mul(head_dim)
+        .ok_or_else(|| request_invalid("modernbert: head_dim * num_heads overflow"))?;
+    if q_dim != hidden {
+        return Err(request_invalid(format!(
+            "modernbert: head_dim * num_heads ({head_dim} * {heads}) must equal hidden_size {hidden}"
+        )));
+    }
+    if !head_dim.is_multiple_of(2) {
+        return Err(request_invalid(format!(
+            "modernbert: head_dim must be positive and even for RoPE, got {head_dim}"
+        )));
+    }
+    if config.global_attn_every_n_layers == 0 {
+        return Err(request_invalid(
+            "modernbert: global_attn_every_n_layers must be > 0",
+        ));
+    }
+    if !(config.global_rope_theta.is_finite() && config.global_rope_theta > 0.0)
+        || !(config.local_rope_theta.is_finite() && config.local_rope_theta > 0.0)
+    {
+        return Err(request_invalid(format!(
+            "modernbert: RoPE theta must be positive finite (global={}, local={})",
+            config.global_rope_theta, config.local_rope_theta
+        )));
+    }
 
-    let embed_name = prefixed(&prefixes, "embed_tokens.weight");
-    let embed = fetch(weights, &embed_name, "embed_tokens.weight")?;
-    // Gemma 路径的 embedding 缩放：sqrt(hidden_size)（ALGO-MODEL-GRAPH）。
-    let embed_scale = if config.arch == Arch::Gemma {
-        (hidden as f32).sqrt()
-    } else {
-        1.0
-    };
+    let inter = config.intermediate_size;
+    let wi_out_dim = inter
+        .checked_mul(2)
+        .ok_or_else(|| request_invalid("modernbert: 2 * intermediate_size overflow"))?;
+    let qkv_dim = q_dim
+        .checked_mul(3)
+        .ok_or_else(|| request_invalid("modernbert: 3 * q_dim overflow"))?;
+    let act = parse_activation(&config.activation)?;
+    let prefixes: [&str; 2] = ["", "model."];
+    let eps = config.layer_norm_eps;
+
+    let tok_emb = fetch(
+        weights,
+        &prefixed(&prefixes, "embeddings.tok_embeddings.weight"),
+        "embeddings.tok_embeddings.weight",
+    )?;
     let mut h = embed_tokens(
         backend,
-        embed,
+        tok_emb,
         config.vocab_size,
         hidden,
         tokens,
-        embed_scale,
-        "embed_tokens.weight",
+        1.0,
+        "embeddings.tok_embeddings.weight",
     )?;
 
+    let emb_norm_w = fetch(
+        weights,
+        &prefixed(&prefixes, "embeddings.norm.weight"),
+        "embeddings.norm.weight",
+    )?;
+    let emb_norm_b = modernbert_norm_bias(
+        weights,
+        &prefixed(&prefixes, "embeddings.norm.bias"),
+        config.norm_bias,
+        hidden,
+        "embeddings.norm.bias",
+    )?;
+    modernbert_norm(backend, &mut h, seq, hidden, emb_norm_w, emb_norm_b, eps)?;
+
     let attn_scale = 1.0 / (head_dim as f32).sqrt();
+    let half_window = config.local_attention / 2;
     for layer in 0..config.num_layers {
         let base = format!("layers.{layer}");
         let name = |suffix: &str| prefixed(&prefixes, &format!("{base}.{suffix}"));
         let full = |suffix: &str| format!("{base}.{suffix}");
 
-        // pre-attention RMSNorm
-        let input_norm = fetch(
-            weights,
-            &name("input_layernorm.weight"),
-            &full("input_layernorm.weight"),
-        )?;
-        expect_len("input_layernorm.weight", input_norm.len(), hidden)?;
-        let mut normed = h.clone();
-        backend.rms_norm(&mut normed, seq, hidden, input_norm, config.layer_norm_eps)?;
+        // 官方 ModernBertEncoderLayer 第 0 层 attn_norm 为 nn.Identity（checkpoint 中无对应张量）。
+        let attn_in = if layer == 0 {
+            h.clone()
+        } else {
+            let ln_w = fetch(
+                weights,
+                &name("attn_norm.weight"),
+                &full("attn_norm.weight"),
+            )?;
+            let ln_b = modernbert_norm_bias(
+                weights,
+                &name("attn_norm.bias"),
+                config.norm_bias,
+                hidden,
+                &full("attn_norm.bias"),
+            )?;
+            let mut normed = h.clone();
+            modernbert_norm(backend, &mut normed, seq, hidden, ln_w, ln_b, eps)?;
+            normed
+        };
 
-        let q_w = fetch(
-            weights,
-            &name("self_attn.q_proj.weight"),
-            &full("self_attn.q_proj.weight"),
-        )?;
-        let k_w = fetch(
-            weights,
-            &name("self_attn.k_proj.weight"),
-            &full("self_attn.k_proj.weight"),
-        )?;
-        let v_w = fetch(
-            weights,
-            &name("self_attn.v_proj.weight"),
-            &full("self_attn.v_proj.weight"),
-        )?;
-        let o_w = fetch(
-            weights,
-            &name("self_attn.o_proj.weight"),
-            &full("self_attn.o_proj.weight"),
-        )?;
-        let q_b = fetch_opt(weights, &name("self_attn.q_proj.bias"));
-        let k_b = fetch_opt(weights, &name("self_attn.k_proj.bias"));
-        let v_b = fetch_opt(weights, &name("self_attn.v_proj.bias"));
-        let o_b = fetch_opt(weights, &name("self_attn.o_proj.bias"));
+        let is_global = layer % config.global_attn_every_n_layers == 0;
+        let rope_theta = if is_global {
+            config.global_rope_theta
+        } else {
+            config.local_rope_theta
+        };
 
-        let mut q = linear_w(
+        let qkv_w = fetch(
+            weights,
+            &name("attn.Wqkv.weight"),
+            &full("attn.Wqkv.weight"),
+        )?;
+        let qkv_b = fetch_opt(weights, &name("attn.Wqkv.bias"));
+        let qkv = linear_w(
             backend,
-            &normed,
+            &attn_in,
             seq,
             hidden,
-            q_dim,
-            q_w,
-            q_b,
-            &full("self_attn.q_proj.weight"),
+            qkv_dim,
+            qkv_w,
+            qkv_b,
+            &full("attn.Wqkv.weight"),
         )?;
-        let mut k = linear_w(
-            backend,
-            &normed,
-            seq,
-            hidden,
-            kv_dim,
-            k_w,
-            k_b,
-            &full("self_attn.k_proj.weight"),
-        )?;
-        let v = linear_w(
-            backend,
-            &normed,
-            seq,
-            hidden,
-            kv_dim,
-            v_w,
-            v_b,
-            &full("self_attn.v_proj.weight"),
-        )?;
-
+        let mut q = vec![0.0f32; seq * q_dim];
+        let mut k = vec![0.0f32; seq * q_dim];
+        let mut v = vec![0.0f32; seq * q_dim];
         for t in 0..seq {
-            let q_row = &mut q[t * q_dim..(t + 1) * q_dim];
-            backend.rope(q_row, t, heads, head_dim, config.rope_theta);
-            let k_row = &mut k[t * kv_dim..(t + 1) * kv_dim];
-            backend.rope(k_row, t, kv_heads, head_dim, config.rope_theta);
+            let src = &qkv[t * qkv_dim..(t + 1) * qkv_dim];
+            let dst = t * q_dim..(t + 1) * q_dim;
+            q[dst.clone()].copy_from_slice(&src[..q_dim]);
+            k[dst.clone()].copy_from_slice(&src[q_dim..2 * q_dim]);
+            v[dst].copy_from_slice(&src[2 * q_dim..qkv_dim]);
+        }
+        for t in 0..seq {
+            backend.rope(
+                &mut q[t * q_dim..(t + 1) * q_dim],
+                t,
+                heads,
+                head_dim,
+                rope_theta,
+            );
+            backend.rope(
+                &mut k[t * q_dim..(t + 1) * q_dim],
+                t,
+                heads,
+                head_dim,
+                rope_theta,
+            );
         }
 
-        let attn = backend.attention(
-            &q, &k, &v, seq, seq, heads, kv_heads, head_dim, true, attn_scale,
-        )?;
-        let o = linear_w(
+        // ModernBertModel 为双向 encoder（is_causal=false）：全局层全局双向，局部层滑窗双向。
+        let context = if is_global {
+            backend.attention_masked(
+                &q, &k, &v, seq, seq, heads, heads, head_dim, false, attn_scale, key_mask,
+            )?
+        } else {
+            sliding_window_attention(
+                backend,
+                &q,
+                &k,
+                &v,
+                seq,
+                heads,
+                head_dim,
+                half_window,
+                attn_scale,
+                key_mask,
+            )?
+        };
+        let wo_w = fetch(weights, &name("attn.Wo.weight"), &full("attn.Wo.weight"))?;
+        let wo_b = fetch_opt(weights, &name("attn.Wo.bias"));
+        let attn_out = linear_w(
             backend,
-            &attn,
-            seq,
-            q_dim,
-            hidden,
-            o_w,
-            o_b,
-            &full("self_attn.o_proj.weight"),
-        )?;
-        backend.residual_add(&mut h, &o)?;
-
-        // pre-MLP RMSNorm + SwiGLU / GeGLU
-        let post_norm = fetch(
-            weights,
-            &name("post_attention_layernorm.weight"),
-            &full("post_attention_layernorm.weight"),
-        )?;
-        expect_len("post_attention_layernorm.weight", post_norm.len(), hidden)?;
-        let mut normed2 = h.clone();
-        backend.rms_norm(&mut normed2, seq, hidden, post_norm, config.layer_norm_eps)?;
-
-        let gate_w = fetch(
-            weights,
-            &name("mlp.gate_proj.weight"),
-            &full("mlp.gate_proj.weight"),
-        )?;
-        let up_w = fetch(
-            weights,
-            &name("mlp.up_proj.weight"),
-            &full("mlp.up_proj.weight"),
-        )?;
-        let down_w = fetch(
-            weights,
-            &name("mlp.down_proj.weight"),
-            &full("mlp.down_proj.weight"),
-        )?;
-        let gate_b = fetch_opt(weights, &name("mlp.gate_proj.bias"));
-        let up_b = fetch_opt(weights, &name("mlp.up_proj.bias"));
-        let down_b = fetch_opt(weights, &name("mlp.down_proj.bias"));
-
-        let mut gate = linear_w(
-            backend,
-            &normed2,
+            &context,
             seq,
             hidden,
-            inter,
-            gate_w,
-            gate_b,
-            &full("mlp.gate_proj.weight"),
+            hidden,
+            wo_w,
+            wo_b,
+            &full("attn.Wo.weight"),
         )?;
-        let up = linear_w(
+        backend.residual_add(&mut h, &attn_out)?;
+
+        let mlp_norm_w = fetch(weights, &name("mlp_norm.weight"), &full("mlp_norm.weight"))?;
+        let mlp_norm_b = modernbert_norm_bias(
+            weights,
+            &name("mlp_norm.bias"),
+            config.norm_bias,
+            hidden,
+            &full("mlp_norm.bias"),
+        )?;
+        let mut mlp_in = h.clone();
+        modernbert_norm(
             backend,
-            &normed2,
+            &mut mlp_in,
             seq,
             hidden,
-            inter,
-            up_w,
-            up_b,
-            &full("mlp.up_proj.weight"),
+            mlp_norm_w,
+            mlp_norm_b,
+            eps,
         )?;
+
+        let wi_w = fetch(weights, &name("mlp.Wi.weight"), &full("mlp.Wi.weight"))?;
+        let wi_b = fetch_opt(weights, &name("mlp.Wi.bias"));
+        let wi = linear_w(
+            backend,
+            &mlp_in,
+            seq,
+            hidden,
+            wi_out_dim,
+            wi_w,
+            wi_b,
+            &full("mlp.Wi.weight"),
+        )?;
+        // 官方 ModernBertMLP: `input, gate = Wi(x).chunk(2, dim=-1)` → `act(input) * gate`。
+        let mut input = vec![0.0f32; seq * inter];
+        let mut gate = vec![0.0f32; seq * inter];
+        for t in 0..seq {
+            let row = &wi[t * wi_out_dim..(t + 1) * wi_out_dim];
+            input[t * inter..(t + 1) * inter].copy_from_slice(&row[..inter]);
+            gate[t * inter..(t + 1) * inter].copy_from_slice(&row[inter..wi_out_dim]);
+        }
         match act {
-            Activation::Silu => backend.swiglu(&mut gate, &up)?,
-            Activation::Gelu => backend.geglu(&mut gate, &up, false)?,
-            Activation::GeluTanh => backend.geglu(&mut gate, &up, true)?,
+            Activation::Gelu => backend.geglu(&mut input, &gate, false)?,
+            Activation::GeluTanh => backend.geglu(&mut input, &gate, true)?,
+            Activation::Silu => backend.swiglu(&mut input, &gate)?,
         }
-        let down = linear_w(
+        let mlp_wo_w = fetch(weights, &name("mlp.Wo.weight"), &full("mlp.Wo.weight"))?;
+        let mlp_wo_b = fetch_opt(weights, &name("mlp.Wo.bias"));
+        let mlp_out = linear_w(
             backend,
-            &gate,
+            &input,
             seq,
             inter,
             hidden,
-            down_w,
-            down_b,
-            &full("mlp.down_proj.weight"),
+            mlp_wo_w,
+            mlp_wo_b,
+            &full("mlp.Wo.weight"),
         )?;
-        backend.residual_add(&mut h, &down)?;
+        backend.residual_add(&mut h, &mlp_out)?;
     }
 
-    let norm = fetch(weights, &prefixed(&prefixes, "norm.weight"), "norm.weight")?;
-    expect_len("norm.weight", norm.len(), hidden)?;
-    backend.rms_norm(&mut h, seq, hidden, norm, config.layer_norm_eps)?;
+    let final_w = fetch(
+        weights,
+        &prefixed(&prefixes, "final_norm.weight"),
+        "final_norm.weight",
+    )?;
+    let final_b = modernbert_norm_bias(
+        weights,
+        &prefixed(&prefixes, "final_norm.bias"),
+        config.norm_bias,
+        hidden,
+        "final_norm.bias",
+    )?;
+    modernbert_norm(backend, &mut h, seq, hidden, final_w, final_b, eps)?;
     Ok(h)
 }
 
@@ -1276,62 +1536,351 @@ mod tests {
         w
     }
 
-    fn llama_config() -> ModelConfig {
+    fn modernbert_config() -> ModelConfig {
         ModelConfig::from_hf_json(&json!({
-            "architectures": ["LlamaForCausalLM"],
-            "model_type": "llama",
+            "architectures": ["ModernBertModel"],
+            "model_type": "modernbert",
             "hidden_size": 8,
-            "num_hidden_layers": 1,
+            "num_hidden_layers": 4,
             "num_attention_heads": 2,
-            "num_key_value_heads": 1,
-            "intermediate_size": 12,
+            "intermediate_size": 6,
             "vocab_size": 11,
-            "rms_norm_eps": 1e-6,
-            "rope_theta": 10000.0,
-            "hidden_act": "silu",
-            "max_position_embeddings": 16
+            "norm_eps": 1e-12,
+            "norm_bias": false,
+            "hidden_activation": "gelu",
+            "global_rope_theta": 150000.0,
+            "local_rope_theta": 160000.0,
+            "global_attn_every_n_layers": 3,
+            "local_attention": 4,
+            "max_position_embeddings": 32768
         }))
-        .expect("llama config")
+        .expect("modernbert config")
     }
 
-    fn gemma_config() -> ModelConfig {
-        ModelConfig::from_hf_json(&json!({
-            "architectures": ["GemmaForCausalLM"],
-            "model_type": "gemma",
-            "hidden_size": 8,
-            "num_hidden_layers": 1,
-            "num_attention_heads": 2,
-            "num_key_value_heads": 1,
-            "head_dim": 4,
-            "intermediate_size": 12,
-            "vocab_size": 11,
-            "rms_norm_eps": 1e-6,
-            "rope_theta": 10000.0,
-            "hidden_act": "gelu_pytorch_tanh",
-            "max_position_embeddings": 16
-        }))
-        .expect("gemma config")
-    }
-
-    fn llama_like_weights() -> MapWeights {
+    /// 与官方 HF `ModernBertModel` safetensors 同名（默认裸名前缀，不含 `layers.0.attn_norm`）。
+    fn modernbert_weights(config: &ModelConfig, with_bias: bool) -> MapWeights {
         let mut w = MapWeights::new();
-        let h = 8usize;
-        let q_dim = 8usize;
-        let kv_dim = 4usize;
-        let inter = 12usize;
-        let vocab = 11usize;
-        w.random("model.embed_tokens.weight", vocab * h, 11);
-        w.ones("model.layers.0.input_layernorm.weight", h);
-        w.random("model.layers.0.self_attn.q_proj.weight", q_dim * h, 12);
-        w.random("model.layers.0.self_attn.k_proj.weight", kv_dim * h, 13);
-        w.random("model.layers.0.self_attn.v_proj.weight", kv_dim * h, 14);
-        w.random("model.layers.0.self_attn.o_proj.weight", h * q_dim, 15);
-        w.ones("model.layers.0.post_attention_layernorm.weight", h);
-        w.random("model.layers.0.mlp.gate_proj.weight", inter * h, 16);
-        w.random("model.layers.0.mlp.up_proj.weight", inter * h, 17);
-        w.random("model.layers.0.mlp.down_proj.weight", h * inter, 18);
-        w.ones("model.norm.weight", h);
+        let h = config.hidden_size;
+        let inter = config.intermediate_size;
+        let q_dim = config.num_heads * config.resolved_head_dim().expect("head_dim");
+        let vocab = config.vocab_size;
+        let mut seed = 100u64;
+        let mut next_seed = || {
+            seed += 1;
+            seed
+        };
+
+        w.random("embeddings.tok_embeddings.weight", vocab * h, next_seed());
+        w.random("embeddings.norm.weight", h, next_seed());
+        if with_bias {
+            w.random("embeddings.norm.bias", h, next_seed());
+        }
+        for layer in 0..config.num_layers {
+            let base = format!("layers.{layer}");
+            if layer > 0 {
+                w.random(&format!("{base}.attn_norm.weight"), h, next_seed());
+                if with_bias {
+                    w.random(&format!("{base}.attn_norm.bias"), h, next_seed());
+                }
+            }
+            w.random(
+                &format!("{base}.attn.Wqkv.weight"),
+                3 * q_dim * h,
+                next_seed(),
+            );
+            if with_bias {
+                w.random(&format!("{base}.attn.Wqkv.bias"), 3 * q_dim, next_seed());
+            }
+            w.random(&format!("{base}.attn.Wo.weight"), h * q_dim, next_seed());
+            if with_bias {
+                w.random(&format!("{base}.attn.Wo.bias"), h, next_seed());
+            }
+            w.random(&format!("{base}.mlp_norm.weight"), h, next_seed());
+            if with_bias {
+                w.random(&format!("{base}.mlp_norm.bias"), h, next_seed());
+            }
+            w.random(&format!("{base}.mlp.Wi.weight"), 2 * inter * h, next_seed());
+            if with_bias {
+                w.random(&format!("{base}.mlp.Wi.bias"), 2 * inter, next_seed());
+            }
+            w.random(&format!("{base}.mlp.Wo.weight"), h * inter, next_seed());
+            if with_bias {
+                w.random(&format!("{base}.mlp.Wo.bias"), h, next_seed());
+            }
+        }
+        w.random("final_norm.weight", h, next_seed());
+        if with_bias {
+            w.random("final_norm.bias", h, next_seed());
+        }
         w
+    }
+
+    fn ref_erf(x: f64) -> f64 {
+        let sign = if x >= 0.0 { 1.0 } else { -1.0 };
+        let ax = x.abs();
+        let t = 1.0 / (1.0 + 0.3275911 * ax);
+        let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t
+            + 0.254829592)
+            * t;
+        sign * (1.0 - poly * (-ax * ax).exp())
+    }
+
+    fn ref_act(x: f64, act: Activation) -> f64 {
+        match act {
+            Activation::Gelu => 0.5 * x * (1.0 + ref_erf(x / std::f64::consts::SQRT_2)),
+            Activation::GeluTanh => {
+                let c = (2.0 / std::f64::consts::PI).sqrt();
+                0.5 * x * (1.0 + (c * (x + 0.044715 * x * x * x)).tanh())
+            }
+            Activation::Silu => x / (1.0 + (-x).exp()),
+        }
+    }
+
+    fn ref_linear(
+        x: &[f64],
+        rows: usize,
+        in_dim: usize,
+        w: &[f32],
+        b: Option<&[f32]>,
+        out_dim: usize,
+    ) -> Vec<f64> {
+        assert_eq!(x.len(), rows * in_dim);
+        assert_eq!(w.len(), out_dim * in_dim);
+        let mut out = vec![0.0f64; rows * out_dim];
+        for r in 0..rows {
+            for o in 0..out_dim {
+                let mut acc = b.map_or(0.0, |bv| bv[o] as f64);
+                for i in 0..in_dim {
+                    acc += x[r * in_dim + i] * w[o * in_dim + i] as f64;
+                }
+                out[r * out_dim + o] = acc;
+            }
+        }
+        out
+    }
+
+    fn ref_layer_norm(x: &[f64], dim: usize, w: &[f32], b: Option<&[f32]>, eps: f64) -> Vec<f64> {
+        let mut out = x.to_vec();
+        for row in out.chunks_mut(dim) {
+            let mean = row.iter().sum::<f64>() / dim as f64;
+            let var = row.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / dim as f64;
+            let inv = 1.0 / (var + eps).sqrt();
+            for (j, v) in row.iter_mut().enumerate() {
+                let bias = b.map_or(0.0, |bv| bv[j] as f64);
+                *v = (*v - mean) * inv * w[j] as f64 + bias;
+            }
+        }
+        out
+    }
+
+    fn ref_rope(row: &mut [f64], pos: usize, heads: usize, head_dim: usize, theta: f32) {
+        let half = head_dim / 2;
+        for h in 0..heads {
+            let base = h * head_dim;
+            for j in 0..half {
+                let inv_freq = (theta as f64).powf(-(2.0 * j as f64) / head_dim as f64);
+                let angle = pos as f64 * inv_freq;
+                let (sin, cos) = angle.sin_cos();
+                let x0 = row[base + j];
+                let x1 = row[base + j + half];
+                row[base + j] = x0 * cos - x1 * sin;
+                row[base + j + half] = x1 * cos + x0 * sin;
+            }
+        }
+    }
+
+    /// 纯标量参考：按 HF `modeling_modernbert.py` 的 ModernBertModel 前向语义独立计算。
+    fn ref_modernbert(
+        config: &ModelConfig,
+        weights: &MapWeights,
+        tokens: &[u32],
+        key_mask: Option<&[f32]>,
+    ) -> Vec<f32> {
+        let seq = tokens.len();
+        let hidden = config.hidden_size;
+        let heads = config.num_heads;
+        let head_dim = config.resolved_head_dim().expect("head_dim");
+        let q_dim = heads * head_dim;
+        let inter = config.intermediate_size;
+        let eps = config.layer_norm_eps as f64;
+        let act = parse_activation(&config.activation).expect("activation");
+        let get = |name: &str| {
+            weights
+                .map
+                .get(name)
+                .map(Vec::as_slice)
+                .unwrap_or_else(|| panic!("missing fixture tensor {name}"))
+        };
+        let get_opt = |name: &str| weights.map.get(name).map(Vec::as_slice);
+
+        let tok = get("embeddings.tok_embeddings.weight");
+        let mut h = vec![0.0f64; seq * hidden];
+        for (t, token) in tokens.iter().enumerate() {
+            for j in 0..hidden {
+                h[t * hidden + j] = tok[*token as usize * hidden + j] as f64;
+            }
+        }
+        h = ref_layer_norm(
+            &h,
+            hidden,
+            get("embeddings.norm.weight"),
+            get_opt("embeddings.norm.bias"),
+            eps,
+        );
+
+        for layer in 0..config.num_layers {
+            let base = format!("layers.{layer}");
+            let attn_in = if layer == 0 {
+                h.clone()
+            } else {
+                ref_layer_norm(
+                    &h,
+                    hidden,
+                    get(&format!("{base}.attn_norm.weight")),
+                    get_opt(&format!("{base}.attn_norm.bias")),
+                    eps,
+                )
+            };
+
+            let qkv = ref_linear(
+                &attn_in,
+                seq,
+                hidden,
+                get(&format!("{base}.attn.Wqkv.weight")),
+                get_opt(&format!("{base}.attn.Wqkv.bias")),
+                3 * q_dim,
+            );
+            let mut q = vec![0.0f64; seq * q_dim];
+            let mut k = vec![0.0f64; seq * q_dim];
+            let mut v = vec![0.0f64; seq * q_dim];
+            for t in 0..seq {
+                for d in 0..q_dim {
+                    q[t * q_dim + d] = qkv[t * 3 * q_dim + d];
+                    k[t * q_dim + d] = qkv[t * 3 * q_dim + q_dim + d];
+                    v[t * q_dim + d] = qkv[t * 3 * q_dim + 2 * q_dim + d];
+                }
+            }
+            let is_global = layer % config.global_attn_every_n_layers == 0;
+            let theta = if is_global {
+                config.global_rope_theta
+            } else {
+                config.local_rope_theta
+            };
+            for t in 0..seq {
+                ref_rope(
+                    &mut q[t * q_dim..(t + 1) * q_dim],
+                    t,
+                    heads,
+                    head_dim,
+                    theta,
+                );
+                ref_rope(
+                    &mut k[t * q_dim..(t + 1) * q_dim],
+                    t,
+                    heads,
+                    head_dim,
+                    theta,
+                );
+            }
+
+            let half_window = config.local_attention / 2;
+            let scale = 1.0 / (head_dim as f64).sqrt();
+            let mut context = vec![0.0f64; seq * q_dim];
+            for hd in 0..heads {
+                for i in 0..seq {
+                    let mut scores = vec![f64::NEG_INFINITY; seq];
+                    let mut max_score = f64::NEG_INFINITY;
+                    for p in 0..seq {
+                        let allowed = (is_global || i.abs_diff(p) <= half_window)
+                            && key_mask.is_none_or(|m| m[p] > 0.0);
+                        if allowed {
+                            let mut dot = 0.0;
+                            for d in 0..head_dim {
+                                dot += q[i * q_dim + hd * head_dim + d]
+                                    * k[p * q_dim + hd * head_dim + d];
+                            }
+                            let s = dot * scale;
+                            scores[p] = s;
+                            if s > max_score {
+                                max_score = s;
+                            }
+                        }
+                    }
+                    assert!(max_score.is_finite(), "reference row has no allowed key");
+                    let mut sum = 0.0;
+                    for s in scores.iter_mut() {
+                        if s.is_finite() {
+                            *s = (*s - max_score).exp();
+                            sum += *s;
+                        } else {
+                            *s = 0.0;
+                        }
+                    }
+                    for d in 0..head_dim {
+                        let mut acc = 0.0;
+                        for p in 0..seq {
+                            acc += scores[p] * v[p * q_dim + hd * head_dim + d];
+                        }
+                        context[i * q_dim + hd * head_dim + d] = acc / sum;
+                    }
+                }
+            }
+
+            let proj = ref_linear(
+                &context,
+                seq,
+                q_dim,
+                get(&format!("{base}.attn.Wo.weight")),
+                get_opt(&format!("{base}.attn.Wo.bias")),
+                hidden,
+            );
+            for (hv, pv) in h.iter_mut().zip(proj.iter()) {
+                *hv += *pv;
+            }
+
+            let mlp_in = ref_layer_norm(
+                &h,
+                hidden,
+                get(&format!("{base}.mlp_norm.weight")),
+                get_opt(&format!("{base}.mlp_norm.bias")),
+                eps,
+            );
+            let wi = ref_linear(
+                &mlp_in,
+                seq,
+                hidden,
+                get(&format!("{base}.mlp.Wi.weight")),
+                get_opt(&format!("{base}.mlp.Wi.bias")),
+                2 * inter,
+            );
+            let mut gated = vec![0.0f64; seq * inter];
+            for r in 0..seq {
+                for c in 0..inter {
+                    let input = wi[r * 2 * inter + c];
+                    let gate = wi[r * 2 * inter + inter + c];
+                    gated[r * inter + c] = ref_act(input, act) * gate;
+                }
+            }
+            let down = ref_linear(
+                &gated,
+                seq,
+                inter,
+                get(&format!("{base}.mlp.Wo.weight")),
+                get_opt(&format!("{base}.mlp.Wo.bias")),
+                hidden,
+            );
+            for (hv, dv) in h.iter_mut().zip(down.iter()) {
+                *hv += *dv;
+            }
+        }
+        let h = ref_layer_norm(
+            &h,
+            hidden,
+            get("final_norm.weight"),
+            get_opt("final_norm.bias"),
+            eps,
+        );
+        h.into_iter().map(|v| v as f32).collect()
     }
 
     fn bert_config() -> ModelConfig {
@@ -1429,35 +1978,84 @@ mod tests {
     }
 
     #[test]
-    fn model_config_parses_llama_and_gemma() {
-        let llama = llama_config();
-        assert_eq!(llama.arch, Arch::Llama);
-        assert_eq!(llama.num_heads, 2);
-        assert_eq!(llama.num_kv_heads, 1);
-        assert_eq!(llama.intermediate_size, 12);
-        assert!((llama.layer_norm_eps - 1e-6).abs() < 1e-12);
-        assert_eq!(llama.activation, "silu");
-        assert_eq!(llama.resolved_head_dim().expect("head_dim"), 4);
+    fn model_config_parses_modernbert() {
+        let cfg = modernbert_config();
+        assert_eq!(cfg.arch, Arch::ModernBert);
+        assert_eq!(cfg.hidden_size, 8);
+        assert_eq!(cfg.num_layers, 4);
+        assert_eq!(cfg.num_heads, 2);
+        assert_eq!(cfg.num_kv_heads, 2);
+        assert_eq!(cfg.intermediate_size, 6);
+        assert_eq!(cfg.vocab_size, 11);
+        assert!((cfg.layer_norm_eps - 1e-12).abs() < 1e-20);
+        assert_eq!(cfg.activation, "gelu");
+        assert!((cfg.global_rope_theta - 150_000.0).abs() < 1e-3);
+        assert!((cfg.local_rope_theta - 160_000.0).abs() < 1e-3);
+        assert_eq!(cfg.global_attn_every_n_layers, 3);
+        assert_eq!(cfg.local_attention, 4);
+        assert_eq!(cfg.max_position_embeddings, 32768);
+        assert!(!cfg.norm_bias);
+        assert_eq!(cfg.resolved_head_dim().expect("head_dim"), 4);
 
-        let gemma = gemma_config();
-        assert_eq!(gemma.arch, Arch::Gemma);
-        assert_eq!(gemma.head_dim, Some(4));
-        assert_eq!(gemma.activation, "gelu_pytorch_tanh");
-        assert_eq!(gemma.resolved_head_dim().expect("head_dim"), 4);
-
-        // 架构仅由 architectures 决定（model_type 缺失）
-        let by_arch = ModelConfig::from_hf_json(&json!({
-            "architectures": ["LlamaForCausalLM"],
+        // 缺省值：norm_eps=1e-5、hidden_activation=gelu、global_rope_theta=160000、
+        // local_rope_theta=10000、global_attn_every_n_layers=3、local_attention=128、max_pos=8192
+        let minimal = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
             "hidden_size": 16,
             "num_hidden_layers": 2,
             "num_attention_heads": 4,
             "intermediate_size": 32,
             "vocab_size": 50
         }))
-        .expect("architectures only");
-        assert_eq!(by_arch.arch, Arch::Llama);
-        assert_eq!(by_arch.num_kv_heads, 4);
-        assert_eq!(by_arch.rope_theta, 10_000.0);
+        .expect("minimal modernbert");
+        assert_eq!(minimal.arch, Arch::ModernBert);
+        assert!((minimal.layer_norm_eps - 1e-5).abs() < 1e-12);
+        assert_eq!(minimal.activation, "gelu");
+        assert!((minimal.global_rope_theta - 160_000.0).abs() < 1e-3);
+        assert!((minimal.local_rope_theta - 10_000.0).abs() < 1e-3);
+        assert_eq!(minimal.global_attn_every_n_layers, 3);
+        assert_eq!(minimal.local_attention, 128);
+        assert_eq!(minimal.max_position_embeddings, 8192);
+        assert!(!minimal.norm_bias);
+
+        // local_rope_theta 为 null 时取 global；global_rope_theta 可用 rope_theta 别名
+        let null_local = ModelConfig::from_hf_json(&json!({
+            "architectures": ["ModernBertModel"],
+            "hidden_size": 16,
+            "num_hidden_layers": 2,
+            "num_attention_heads": 4,
+            "intermediate_size": 32,
+            "vocab_size": 50,
+            "rope_theta": 42000.0,
+            "local_rope_theta": null
+        }))
+        .expect("null local_rope_theta");
+        assert_eq!(null_local.arch, Arch::ModernBert);
+        assert!((null_local.global_rope_theta - 42_000.0).abs() < 1e-3);
+        assert!((null_local.local_rope_theta - 42_000.0).abs() < 1e-3);
+
+        // arch_from_name 大小写不敏感识别 modernbert / granite-embedding，显式 head_dim 优先
+        let by_name = ModelConfig::from_hf_json(&json!({
+            "model_type": "Granite-Embedding",
+            "hidden_size": 16,
+            "num_hidden_layers": 1,
+            "num_attention_heads": 4,
+            "head_dim": 6,
+            "intermediate_size": 32,
+            "vocab_size": 50
+        }))
+        .expect("granite-embedding model_type");
+        assert_eq!(by_name.arch, Arch::ModernBert);
+        assert_eq!(by_name.head_dim, Some(6));
+        assert_eq!(by_name.resolved_head_dim().expect("explicit head_dim"), 6);
+        assert_eq!(
+            arch_from_name("ModernBertForMaskedLM"),
+            Some(Arch::ModernBert)
+        );
+        assert_eq!(arch_from_name("GPT2LMHeadModel"), Some(Arch::Gpt2));
+        assert_eq!(arch_from_name("BertModel"), Some(Arch::Bert));
+        assert_eq!(arch_from_name("LlamaForCausalLM"), None);
+        assert_eq!(arch_from_name("GemmaForCausalLM"), None);
     }
 
     #[test]
@@ -1473,18 +2071,29 @@ mod tests {
         assert_eq!(err.code, ErrorCode::RequestInvalid);
         assert!(err.message.contains("unsupported model architecture"));
 
-        // gemma2 不在支持范围
-        let err = ModelConfig::from_hf_json(&json!({
-            "model_type": "gemma2",
-            "hidden_size": 8, "num_hidden_layers": 1, "num_attention_heads": 2,
-            "intermediate_size": 16, "vocab_size": 10
-        }))
-        .expect_err("gemma2 unsupported");
-        assert_eq!(err.code, ErrorCode::RequestInvalid);
+        // 非目标架构（llama / gemma / gemma2 / granite decoder）一律启动失败
+        for mt in [
+            "llama",
+            "gemma",
+            "gemma2",
+            "LlamaForCausalLM",
+            "GemmaForCausalLM",
+            "granite",
+        ] {
+            let err = ModelConfig::from_hf_json(&json!({
+                "model_type": mt,
+                "architectures": [mt],
+                "hidden_size": 8, "num_hidden_layers": 1, "num_attention_heads": 2,
+                "intermediate_size": 16, "vocab_size": 10
+            }))
+            .expect_err("non-target architecture must be rejected");
+            assert_eq!(err.code, ErrorCode::RequestInvalid);
+            assert!(err.message.contains("unsupported model architecture"));
+        }
 
-        // 缺 hidden_size
+        // 缺 hidden_size（用受支持架构隔离被测校验分支）
         let err = ModelConfig::from_hf_json(&json!({
-            "model_type": "llama", "num_hidden_layers": 1,
+            "model_type": "gpt2", "num_hidden_layers": 1,
             "num_attention_heads": 2, "intermediate_size": 16, "vocab_size": 10
         }))
         .expect_err("missing hidden_size");
@@ -1492,7 +2101,7 @@ mod tests {
 
         // hidden_size 不能被头数整除
         let err = ModelConfig::from_hf_json(&json!({
-            "model_type": "llama", "hidden_size": 10, "num_hidden_layers": 1,
+            "model_type": "gpt2", "hidden_size": 10, "num_hidden_layers": 1,
             "num_attention_heads": 4, "intermediate_size": 16, "vocab_size": 10
         }))
         .expect_err("not divisible");
@@ -1500,7 +2109,7 @@ mod tests {
 
         // num_kv_heads 不整除 num_heads
         let err = ModelConfig::from_hf_json(&json!({
-            "model_type": "llama", "hidden_size": 8, "num_hidden_layers": 1,
+            "model_type": "gpt2", "hidden_size": 8, "num_hidden_layers": 1,
             "num_attention_heads": 4, "num_key_value_heads": 3,
             "intermediate_size": 16, "vocab_size": 10
         }))
@@ -1509,7 +2118,7 @@ mod tests {
 
         // 不支持的激活函数
         let err = ModelConfig::from_hf_json(&json!({
-            "model_type": "llama", "hidden_size": 8, "num_hidden_layers": 1,
+            "model_type": "gpt2", "hidden_size": 8, "num_hidden_layers": 1,
             "num_attention_heads": 2, "intermediate_size": 16, "vocab_size": 10,
             "hidden_act": "relu6"
         }))
@@ -1524,6 +2133,27 @@ mod tests {
         }))
         .expect_err("zero eps");
         assert_eq!(err.code, ErrorCode::RequestInvalid);
+
+        // ModernBERT 专属配置非法值 fail-closed
+        for extra in [
+            json!({"norm_eps": 0.0}),
+            json!({"global_rope_theta": 0.0}),
+            json!({"local_rope_theta": -1.0}),
+            json!({"global_attn_every_n_layers": 0}),
+            json!({"local_attention": 0}),
+            json!({"hidden_activation": "relu6"}),
+        ] {
+            let mut obj = json!({
+                "model_type": "modernbert", "hidden_size": 8, "num_hidden_layers": 1,
+                "num_attention_heads": 2, "intermediate_size": 16, "vocab_size": 10
+            });
+            for (k, v) in extra.as_object().expect("object") {
+                obj[k.as_str()] = v.clone();
+            }
+            let err = ModelConfig::from_hf_json(&obj)
+                .expect_err("invalid modernbert field must be rejected");
+            assert_eq!(err.code, ErrorCode::RequestInvalid);
+        }
     }
 
     #[test]
@@ -1570,39 +2200,285 @@ mod tests {
     }
 
     #[test]
-    fn forward_llama_and_gemma_are_causal_and_finite() {
+    fn forward_modernbert_matches_scalar_reference() {
         let backend = backend();
-        let weights = llama_like_weights();
-        let tokens = [2u32, 5, 8, 3];
-        let mut changed = tokens;
-        changed[3] = 10;
+        let tokens = [2u32, 5, 8, 1, 9, 3];
+        let mask = [1.0f32, 1.0, 1.0, 1.0, 1.0, 0.0];
 
-        for config in [llama_config(), gemma_config()] {
-            let h = forward(&config, &weights, &tokens, &backend).expect("causal forward");
-            assert_eq!(h.len(), tokens.len() * config.hidden_size);
-            assert_finite(&h, "llama-like hidden");
-            let h_changed =
-                forward(&config, &weights, &changed, &backend).expect("causal forward changed");
-            for i in 0..3 * config.hidden_size {
-                assert!(
-                    (h[i] - h_changed[i]).abs() < 1e-5,
-                    "{:?}: causal leak at index {i}: {} vs {}",
-                    config.arch,
-                    h[i],
-                    h_changed[i]
-                );
+        // 配置 A：norm_bias=false、无线性 bias（与 Granite R2 一致），4 层（0/3 全局，1/2 局部滑窗，
+        // local_attention=4 → 半窗 2，seq=6 时局部窗口确实裁剪远端 key）。
+        let cfg_a = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
+            "hidden_size": 8, "num_hidden_layers": 4, "num_attention_heads": 2,
+            "intermediate_size": 6, "vocab_size": 11,
+            "norm_eps": 1e-5, "norm_bias": false, "hidden_activation": "gelu",
+            "global_rope_theta": 50000.0, "local_rope_theta": 10000.0,
+            "global_attn_every_n_layers": 3, "local_attention": 4
+        }))
+        .expect("config A");
+        let w_a = modernbert_weights(&cfg_a, false);
+        assert!(!w_a.map.contains_key("layers.0.attn_norm.weight"));
+
+        let out = forward(&cfg_a, &w_a, &tokens, &backend).expect("forward A");
+        assert_eq!(out.len(), tokens.len() * cfg_a.hidden_size);
+        assert_finite(&out, "modernbert A hidden");
+        let expected = ref_modernbert(&cfg_a, &w_a, &tokens, None);
+        for (i, (a, b)) in out.iter().zip(expected.iter()).enumerate() {
+            assert!((a - b).abs() < 1e-4, "A mismatch at {i}: {a} vs {b}");
+        }
+
+        let masked = forward_with_mask(&cfg_a, &w_a, &tokens, Some(&mask), &backend)
+            .expect("masked forward A");
+        let expected_masked = ref_modernbert(&cfg_a, &w_a, &tokens, Some(&mask));
+        for (i, (a, b)) in masked.iter().zip(expected_masked.iter()).enumerate() {
+            assert!((a - b).abs() < 1e-4, "masked A mismatch at {i}: {a} vs {b}");
+        }
+
+        // 配置 B：norm_bias=true 且所有 linear bias 存在，silu(SwiGLU) 分支，model. 前缀权重。
+        let cfg_b = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
+            "hidden_size": 8, "num_hidden_layers": 4, "num_attention_heads": 2,
+            "intermediate_size": 6, "vocab_size": 11,
+            "norm_eps": 1e-5, "norm_bias": true, "hidden_activation": "silu",
+            "global_rope_theta": 32000.0, "local_rope_theta": 8000.0,
+            "global_attn_every_n_layers": 2, "local_attention": 4
+        }))
+        .expect("config B");
+        let bare_b = modernbert_weights(&cfg_b, true);
+        let mut prefixed_b = MapWeights::new();
+        for (k, v) in &bare_b.map {
+            prefixed_b.map.insert(format!("model.{k}"), v.clone());
+        }
+        let out_b = forward(&cfg_b, &prefixed_b, &tokens, &backend).expect("forward B");
+        assert_finite(&out_b, "modernbert B hidden");
+        let expected_b = ref_modernbert(&cfg_b, &bare_b, &tokens, None);
+        for (i, (a, b)) in out_b.iter().zip(expected_b.iter()).enumerate() {
+            assert!((a - b).abs() < 1e-4, "B mismatch at {i}: {a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn forward_modernbert_bidirectional_layer0_identity_and_padding_mask() {
+        let backend = backend();
+        // num_layers=1 → 仅第 0 层（全局层，attn_norm Identity，checkpoint 无 attn_norm.0 权重）。
+        let single = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
+            "hidden_size": 8, "num_hidden_layers": 1, "num_attention_heads": 2,
+            "intermediate_size": 6, "vocab_size": 11,
+            "local_attention": 2
+        }))
+        .expect("single layer config");
+        let w_single = modernbert_weights(&single, false);
+        let tokens = [2u32, 5, 8];
+        let mut changed = tokens;
+        changed[2] = 9;
+        let h = forward(&single, &w_single, &tokens, &backend).expect("forward single");
+        let h_changed = forward(&single, &w_single, &changed, &backend).expect("forward changed");
+        assert_finite(&h, "modernbert single hidden");
+        let first_row_changed = (0..single.hidden_size).any(|d| (h[d] - h_changed[d]).abs() > 1e-6);
+        assert!(
+            first_row_changed,
+            "modernbert global layer must be bidirectional"
+        );
+        let h_repeat = forward(&single, &w_single, &tokens, &backend).expect("repeat");
+        assert_eq!(h, h_repeat, "modernbert forward must be deterministic");
+
+        // 多层（全局 + 局部滑窗）叠加 key padding mask：真实 token 隐藏态与未 padding 一致。
+        for config in [modernbert_config(), single] {
+            let weights = modernbert_weights(&config, false);
+            let real = [1u32, 3, 6];
+            let mut padded = real.to_vec();
+            padded.extend_from_slice(&[0, 0, 0]);
+            let key_mask = [1.0f32, 1.0, 1.0, 0.0, 0.0, 0.0];
+            let solo = forward(&config, &weights, &real, &backend).expect("unpadded");
+            let masked = forward_with_mask(&config, &weights, &padded, Some(&key_mask), &backend)
+                .expect("masked padded");
+            let no_mask = forward(&config, &weights, &padded, &backend).expect("unmasked padded");
+            let mut max_mask_diff = 0.0f32;
+            for i in 0..solo.len() {
+                max_mask_diff = max_mask_diff.max((masked[i] - solo[i]).abs());
             }
-            let tail_changed = (0..config.hidden_size).any(|d| {
-                (h[3 * config.hidden_size + d] - h_changed[3 * config.hidden_size + d]).abs() > 1e-7
-            });
+            let max_unmasked_diff = solo
+                .iter()
+                .zip(no_mask.iter())
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
             assert!(
-                tail_changed,
-                "{:?}: last row must depend on last token",
+                max_mask_diff < 1e-5,
+                "{:?}: masked padding must not change real hidden states: diff={max_mask_diff}",
                 config.arch
             );
-            let h_repeat = forward(&config, &weights, &tokens, &backend).expect("repeat");
-            assert_eq!(h, h_repeat, "{:?}: deterministic", config.arch);
+            assert!(
+                max_unmasked_diff > 1e-4,
+                "{:?}: fixture sanity: unmasked padding must perturb states: {max_unmasked_diff}",
+                config.arch
+            );
+            let err = forward_with_mask(&config, &weights, &padded, Some(&key_mask[..2]), &backend)
+                .expect_err("short key mask rejected");
+            assert_eq!(err.code, ErrorCode::RequestInvalid);
         }
+    }
+
+    #[test]
+    fn sliding_window_attention_masks_distant_and_padded_keys() {
+        let backend = backend();
+        let (seq, heads, head_dim) = (5usize, 2usize, 4usize);
+        let stride = heads * head_dim;
+        let q: Vec<f32> = (0..seq * stride)
+            .map(|i| ((i as f32) * 0.31).sin())
+            .collect();
+        let k: Vec<f32> = (0..seq * stride)
+            .map(|i| ((i as f32) * 0.17).cos())
+            .collect();
+        let v: Vec<f32> = (0..seq * stride)
+            .map(|i| ((i as f32) * 0.23).sin())
+            .collect();
+        let scale = 1.0 / (head_dim as f32).sqrt();
+
+        // half_window=1：query 0 只能看 key {0,1}；扰动远端 key {3,4} 不影响第 0 行。
+        let mut k2 = k.clone();
+        let mut v2 = v.clone();
+        for j in 3..seq {
+            for d in 0..stride {
+                k2[j * stride + d] += 5.0;
+                v2[j * stride + d] -= 3.0;
+            }
+        }
+        let out1 =
+            sliding_window_attention(&backend, &q, &k, &v, seq, heads, head_dim, 1, scale, None)
+                .expect("windowed 1");
+        let out2 =
+            sliding_window_attention(&backend, &q, &k2, &v2, seq, heads, head_dim, 1, scale, None)
+                .expect("windowed 2");
+        for i in 0..stride {
+            assert!((out1[i] - out2[i]).abs() < 1e-6, "window leak at {i}");
+        }
+
+        // half_window >= seq 时局部窗口退化为全局双向，应与 attention_masked 一致。
+        let key_mask = [1.0f32, 1.0, 0.0, 1.0, 1.0];
+        let local_full = sliding_window_attention(
+            &backend,
+            &q,
+            &k,
+            &v,
+            seq,
+            heads,
+            head_dim,
+            seq,
+            scale,
+            Some(&key_mask),
+        )
+        .expect("local full window");
+        let global_full = backend
+            .attention_masked(
+                &q,
+                &k,
+                &v,
+                seq,
+                seq,
+                heads,
+                heads,
+                head_dim,
+                false,
+                scale,
+                Some(&key_mask),
+            )
+            .expect("attention_masked global");
+        for (i, (a, b)) in local_full.iter().zip(global_full.iter()).enumerate() {
+            assert!(
+                (a - b).abs() < 1e-6,
+                "full-window mismatch at {i}: {a} vs {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn forward_modernbert_rejects_bad_config_and_weights() {
+        let backend = backend();
+        let tokens = [1u32, 2, 3];
+
+        // 奇数 head_dim 在调用 RoPE 前 fail-closed（不 panic）。
+        let odd_cfg = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
+            "hidden_size": 12, "num_hidden_layers": 1, "num_attention_heads": 4,
+            "head_dim": 3, "intermediate_size": 8, "vocab_size": 11
+        }))
+        .expect("odd head_dim config parses but graph rejects");
+        let err = forward(&odd_cfg, &MapWeights::new(), &tokens, &backend)
+            .expect_err("odd head_dim rejected");
+        assert_eq!(err.code, ErrorCode::RequestInvalid);
+        assert!(err.message.contains("head_dim"), "msg={}", err.message);
+
+        // 手工构造 config.global_attn_every_n_layers=0 时返回 Err 而非取模 panic。
+        let mut zero_every = modernbert_config();
+        zero_every.global_attn_every_n_layers = 0;
+        let err = forward(&zero_every, &MapWeights::new(), &tokens, &backend)
+            .expect_err("zero global_attn_every_n_layers rejected");
+        assert_eq!(err.code, ErrorCode::RequestInvalid);
+
+        // norm_bias=true 但缺 norm bias 张量 → fail-closed。
+        let cfg_bias = ModelConfig::from_hf_json(&json!({
+            "model_type": "modernbert",
+            "hidden_size": 8, "num_hidden_layers": 4, "num_attention_heads": 2,
+            "intermediate_size": 6, "vocab_size": 11, "norm_bias": true
+        }))
+        .expect("norm_bias config");
+        let no_bias_w = modernbert_weights(&cfg_bias, false);
+        let err = forward(&cfg_bias, &no_bias_w, &tokens, &backend)
+            .expect_err("missing norm bias rejected");
+        assert_eq!(err.code, ErrorCode::RequestInvalid);
+
+        // 缺失权重与错误形状。
+        let cfg = modernbert_config();
+        let full_w = modernbert_weights(&cfg, false);
+
+        let mut missing_final = MapWeights {
+            map: full_w.map.clone(),
+        };
+        missing_final.map.remove("final_norm.weight");
+        assert_eq!(
+            forward(&cfg, &missing_final, &tokens, &backend)
+                .expect_err("missing final_norm")
+                .code,
+            ErrorCode::RequestInvalid
+        );
+
+        let mut missing_ln1 = MapWeights {
+            map: full_w.map.clone(),
+        };
+        missing_ln1.map.remove("layers.1.attn_norm.weight");
+        assert_eq!(
+            forward(&cfg, &missing_ln1, &tokens, &backend)
+                .expect_err("layer>0 requires attn_norm")
+                .code,
+            ErrorCode::RequestInvalid
+        );
+
+        let mut bad_wi = MapWeights {
+            map: full_w.map.clone(),
+        };
+        bad_wi
+            .map
+            .insert("layers.0.mlp.Wi.weight".to_string(), vec![0.1; 6 * 8]);
+        assert_eq!(
+            forward(&cfg, &bad_wi, &tokens, &backend)
+                .expect_err("Wi must be 2*inter rows")
+                .code,
+            ErrorCode::RequestInvalid
+        );
+
+        let mut bad_qkv = MapWeights {
+            map: full_w.map.clone(),
+        };
+        bad_qkv
+            .map
+            .insert("layers.0.attn.Wqkv.weight".to_string(), vec![0.1; 8 * 8]);
+        assert_eq!(
+            forward(&cfg, &bad_qkv, &tokens, &backend)
+                .expect_err("Wqkv must be 3*hidden rows")
+                .code,
+            ErrorCode::RequestInvalid
+        );
     }
 
     #[test]

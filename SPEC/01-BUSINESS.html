@@ -32,7 +32,8 @@
 ├── M11 media（路径安全/图像/ffmpeg/融合）
 └── train（头训练/温度校准/风险与 conformal 拟合/评估指标）
 编码器后端 crate：encoder-cuda / encoder-hip / encoder-intel / encoder-mlx（可选 feature）
-内核：core::kernels（KernelBackend trait + 自研 CPU SIMD 内核）</pre></section>
+内核：core::kernels（KernelBackend trait + 自研 CPU SIMD 内核）
+默认嵌入模型为 ibm-granite/granite-embedding-311m-multilingual-r2（~311M 参数，ModernBERT 架构，52 种语言，Apache-2.0）；模型权重与分词器嵌入 crate，cargo add 后离线可用（首次构建缺嵌入权重时可从 Hugging Face Hub 下载至 ~/.cache/gsc-decision 缓存后嵌入）；支持 gpt2（因果）、bert（encoder-only）、modernbert（RoPE+GeGLU+GQA/局部+全局注意力）与 hash 编码路径</pre></section>
   <section id="artifact-use-case-diagram" data-artifact-type="use-case-diagram"><h2>用例图</h2><ul>
     <li>UC-01 调用方用 typed decisions 做路由/审核（PRD-SC-01/02）</li>
     <li>UC-02 调用方配置级联策略省钱（PRD-SC-03）</li>

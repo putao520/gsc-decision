@@ -23,7 +23,7 @@ use tokenizers::tokenizer::{
 
 use crate::error::{ErrorCode, GscDecisionError};
 use crate::kernels::cpu::CpuKernelBackend;
-use crate::kernels::graph::{self, Arch, ModelConfig, WeightSource};
+use crate::kernels::graph::{self, ModelConfig, WeightSource};
 use crate::kernels::{DType, KernelBackend};
 
 use super::{EncoderKind, StateEncoder};
@@ -182,6 +182,48 @@ impl SafetensorsWeights {
     /// 是否为空。
     pub fn is_empty(&self) -> bool {
         self.tensors.is_empty()
+    }
+
+    /// 从已嵌入的 safetensors 字节读取权重（编译期嵌入离线路径，供 `cargo add` 后
+    /// 无网络环境下使用；字节内容来自 `crates/gsc-decision-core/src/weights/model.safetensors`）。
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, GscDecisionError> {
+        let safe = SafeTensors::deserialize(bytes)
+            .map_err(|error| request_invalid(format!("invalid embedded safetensors: {error}")))?;
+        let mut tensors: HashMap<String, Vec<f32>> = HashMap::new();
+        let mut names = safe.names();
+        names.sort_unstable();
+        for name in names {
+            let view = safe.tensor(name).map_err(|error| {
+                request_invalid(format!("embedded safetensors tensor {name:?}: {error}",))
+            })?;
+            let shape = view.shape();
+            let expected_elements = shape.iter().copied().try_fold(1usize, |acc, dim| {
+                acc.checked_mul(dim).ok_or_else(|| {
+                    request_invalid(format!(
+                        "embedded tensor {name:?} shape overflows: {shape:?}",
+                    ))
+                })
+            })?;
+            let (values, out_shape) = tensor_view_to_f32(&view)?;
+            if values.len() != expected_elements {
+                return Err(request_invalid(format!(
+                    "embedded tensor {name:?} declares {expected_elements} elements in shape {shape:?}, decoded {}",
+                    values.len(),
+                )));
+            }
+            let values = if out_shape.len() == 2 && is_gpt2_conv1d_weight(name) {
+                transpose_2d_row_major(&values, out_shape[0], out_shape[1], name)?
+            } else {
+                values
+            };
+            tensors.insert(name.to_string(), values);
+        }
+        if tensors.is_empty() {
+            return Err(request_invalid(
+                "embedded safetensors bytes contain no tensors",
+            ));
+        }
+        Ok(Self { tensors })
     }
 
     /// 全部张量名（字典序）。
@@ -664,8 +706,8 @@ fn download_hf_model_to_cache(model_id: &str) -> Result<PathBuf, GscDecisionErro
 
 /// 加载模型 `config.json`（解析为 [`ModelConfig`]）并配置 `tokenizer.json`：
 ///
-/// - `encoder_kind` 经 [`EncoderKind::parse`] 校验，且与架构匹配：`encoder` ↔ `Bert`，
-///   `causal` ↔ GPT-2/Llama/Gemma（不匹配报 `RequestInvalid`）；
+/// - `encoder_kind` 经 [`EncoderKind::parse`] 校验，且与架构匹配：`encoder` ↔ `Bert`/
+///   `ModernBert`（双向 encoder-only），`causal` ↔ GPT-2（decoder）；
 /// - 右 padding、`BatchLongest`；pad token 优先取 tokenizer 现有非空 padding 配置，
 ///   否则复用候选 eos/pad token（对齐参考实现 `pad_token is None` 时复用 eos）；
 /// - `max_length` 为 `Some(n)` 且 `n > 0` 时启用 `LongestFirst` 截断，`None` 或 `Some(0)`
@@ -691,17 +733,21 @@ pub fn load_tokenizer_and_config(
     })?;
     let config = ModelConfig::from_hf_json(&config_json)?;
 
-    let is_encoder_only = config.arch == Arch::Bert;
+    let is_encoder_only = matches!(
+        config.arch,
+        crate::kernels::Arch::Bert | crate::kernels::Arch::ModernBert
+    );
     match kind {
         EncoderKind::Causal if is_encoder_only => {
             return Err(request_invalid(
-                "DECISION_ENCODER_KIND=causal is incompatible with encoder-only architecture Bert; \
-                 use DECISION_ENCODER_KIND=encoder",
+                "DECISION_ENCODER_KIND=causal is incompatible with encoder-only architecture \
+                 (bert/modernbert); use DECISION_ENCODER_KIND=encoder",
             ));
         }
         EncoderKind::Encoder if !is_encoder_only => {
             return Err(request_invalid(format!(
-                "DECISION_ENCODER_KIND=encoder requires an encoder-only architecture (bert-like), got {:?}",
+                "DECISION_ENCODER_KIND=encoder requires an encoder-only architecture \
+                 (bert/modernbert), got {:?}",
                 config.arch
             )));
         }
@@ -800,7 +846,10 @@ pub fn encode_tokens_with_backend(
             )));
         }
         let mask: Vec<f32> = raw_mask.iter().map(|value| *value as f32).collect();
-        let key_mask = if config.arch == crate::kernels::Arch::Bert {
+        let key_mask = if matches!(
+            config.arch,
+            crate::kernels::Arch::Bert | crate::kernels::Arch::ModernBert
+        ) {
             Some(mask.as_slice())
         } else {
             None
@@ -959,6 +1008,143 @@ impl TransformerStateEncoder {
             max_length,
             batch_size,
         )
+    }
+
+    /// 在 CPU SIMD 后端上从编译期嵌入的权重（`src/weights/model.safetensors`）构造编码器，
+    /// 无需外部模型文件或网络（`cargo add` 后离线可用）。
+    ///
+    /// `model_id` 必须为 [`crate::config::DEFAULT_MODEL_ID`]（或其等于嵌入权重路径文件名），
+    /// 否则因无法证明嵌入与 model_id 一致而报 `RequestInvalid`（fail-closed）。
+    pub fn from_embedded(
+        feature_dim: usize,
+        encoder_kind: &str,
+        max_length: Option<usize>,
+        batch_size: usize,
+        threads: usize,
+    ) -> Result<Self, GscDecisionError> {
+        let kind = EncoderKind::parse(encoder_kind)?;
+        let model_dir = crate::config::embedded_model_dir()?;
+        if !model_dir.is_dir() {
+            return Err(request_invalid(format!(
+                "embedded model directory {} is missing",
+                model_dir.display()
+            )));
+        }
+        let config_path = model_dir.join("config.json");
+        let config_text = fs::read_to_string(&config_path).map_err(|error| {
+            request_invalid(format!(
+                "cannot read embedded model config {}: {error}",
+                config_path.display()
+            ))
+        })?;
+        let config_json: Value = serde_json::from_str(&config_text).map_err(|error| {
+            request_invalid(format!(
+                "cannot parse embedded model config {}: {error}",
+                config_path.display()
+            ))
+        })?;
+        let config = ModelConfig::from_hf_json(&config_json)?;
+
+        let is_encoder_only = matches!(
+            config.arch,
+            crate::kernels::Arch::Bert | crate::kernels::Arch::ModernBert
+        );
+        match kind {
+            EncoderKind::Causal if is_encoder_only => {
+                return Err(request_invalid(
+                    "DECISION_ENCODER_KIND=causal is incompatible with encoder-only architecture \
+                     (bert/modernbert); use DECISION_ENCODER_KIND=encoder",
+                ));
+            }
+            EncoderKind::Encoder if !is_encoder_only => {
+                return Err(request_invalid(format!(
+                    "DECISION_ENCODER_KIND=encoder requires an encoder-only architecture \
+                     (bert/modernbert), got {:?}",
+                    config.arch
+                )));
+            }
+            _ => {}
+        }
+
+        let tokenizer_path = model_dir.join("tokenizer.json");
+        let mut tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(|error| {
+            request_invalid(format!(
+                "cannot load embedded tokenizer {}: {error}",
+                tokenizer_path.display()
+            ))
+        })?;
+
+        let existing_pad = tokenizer
+            .get_padding()
+            .map(|params| params.pad_token.clone())
+            .filter(|token| !token.is_empty());
+        let pad_token = match existing_pad {
+            Some(token) => token,
+            None => PAD_OR_EOS_CANDIDATES
+                .iter()
+                .find(|candidate| tokenizer.token_to_id(candidate).is_some())
+                .map(|candidate| (*candidate).to_string())
+                .ok_or_else(|| {
+                    request_invalid(
+                        "embedded tokenizer.json has no pad token and no eos token to reuse as pad \
+                         (tried [PAD], <pad>, </s>, <eos>, <|endoftext|>, <|eot_id|>)",
+                    )
+                })?,
+        };
+        let pad_id = tokenizer.token_to_id(&pad_token).ok_or_else(|| {
+            request_invalid(format!(
+                "embedded tokenizer pad token {pad_token:?} is not present in the vocabulary"
+            ))
+        })?;
+
+        tokenizer.with_padding(Some(PaddingParams {
+            strategy: PaddingStrategy::BatchLongest,
+            direction: PaddingDirection::Right,
+            pad_to_multiple_of: None,
+            pad_id,
+            pad_type_id: 0,
+            pad_token,
+        }));
+
+        match max_length.filter(|limit| *limit > 0) {
+            Some(limit) => tokenizer
+                .with_truncation(Some(TruncationParams {
+                    max_length: limit,
+                    strategy: TruncationStrategy::LongestFirst,
+                    stride: 0,
+                    ..Default::default()
+                }))
+                .map_err(|error| {
+                    request_invalid(format!("cannot configure tokenizer truncation: {error}"))
+                })?,
+            None => tokenizer.with_truncation(None).map_err(|error| {
+                request_invalid(format!("cannot disable tokenizer truncation: {error}"))
+            })?,
+        };
+
+        let bytes: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/weights/model.safetensors"
+        ));
+        let weights = SafetensorsWeights::from_bytes(bytes)?;
+
+        let backend = CpuKernelBackend::new(threads);
+        if !backend.supports_dtype(DType::F32) {
+            return Err(request_invalid(
+                "CPU kernel backend does not support dtype float32",
+            ));
+        }
+        Ok(Self {
+            backend: Arc::new(backend),
+            config,
+            weights,
+            tokenizer,
+            feature_dim,
+            max_length: max_length.filter(|limit| *limit > 0),
+            batch_size,
+            kind,
+            name: "TransformerStateEncoder",
+        })
     }
 
     /// 解析后的模型结构配置。
@@ -1346,7 +1532,7 @@ mod tests {
         make_hf_dir(tmp.path(), true);
         let (config, tokenizer) =
             load_tokenizer_and_config(tmp.path(), "causal", Some(16)).expect("load config");
-        assert_eq!(config.arch, Arch::Gpt2);
+        assert_eq!(config.arch, crate::kernels::Arch::Gpt2);
         assert_eq!(config.hidden_size, 16);
         assert_eq!(tokenizer.get_truncation().map(|t| t.max_length), Some(16));
 
@@ -1646,7 +1832,7 @@ mod tests {
 
         // max_length = Some(0) 按不截断处理（SPEC：none/0 → None）。
         let (cfg, tok) = load_tokenizer_and_config(tmp.path(), "encoder", Some(0)).unwrap();
-        assert_eq!(cfg.arch, Arch::Bert);
+        assert_eq!(cfg.arch, crate::kernels::Arch::Bert);
         assert!(tok.get_truncation().is_none());
 
         // 无 pad_token 的 tokenizer 复用 </s>。
